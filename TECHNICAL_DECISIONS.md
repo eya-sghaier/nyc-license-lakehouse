@@ -53,7 +53,9 @@ Rationale:
 Recent snapshots contain duplicate-ID groups with differing
 record attributes.
 
-The Silver resolution strategy remains to be designed.
+The Silver resolution strategy remains to be designed and tested.
+Any provisional use of application_id as a merge key must be
+limited to records shown to be unambiguous.
 
 ## TD-006 — Archive and current source reconciliation
 
@@ -65,7 +67,12 @@ Rationale:
 Shared application IDs can have differing attributes, including
 submission dates, business names and licence numbers.
 
-The reconciliation and precedence strategy remains to be designed.
+The initial implementation will prioritise the four recent weekly
+snapshots. Historical archive integration is deferred until the
+recent-snapshot pipeline works.
+
+The archive remains available as an investigated source and may
+be integrated later if it adds sufficient value.
 
 ## TD-007 — Schema evolution demonstration
 
@@ -82,10 +89,96 @@ contain the simulated change.
 
 ## TD-008 — Git data exclusions
 
-Status: Implemented, pending verification
+Status: Partially verified
 
 Exclude raw CSV/XLSX datasets and runtime data from Git.
 Preserve investigation scripts and documentation.
 
+The raw CSV/XLSX and data/ exclusions were checked using
+git check-ignore. The initial commit was also inspected to confirm
+that raw datasets and course PDFs were not included.
+
+The .env exclusion rule and .venv exclusion will be checked
+again during environment setup.
+
 Rationale:
-Avoid large data commits while retaining useful reproducibility material.
+Avoid large data commits and accidental exposure of local
+configuration while retaining useful reproducibility material.
+
+## TD-009 — Batch model
+
+Status: Proposed
+
+Treat each downloaded weekly snapshot as a separate ingestion batch.
+Preserve each source snapshot in Landing and retain its batch
+identity in Bronze.
+
+Silver will represent the reconciled analytical state using
+incremental processing.
+
+Rationale:
+This allows successive snapshots to be processed and compared
+without losing source history.
+
+## TD-010 — Historical archive scope
+
+Status: Deferred
+
+Do not make historical archive integration a prerequisite for
+the first working pipeline.
+
+Rationale:
+The four recent snapshots provide successive real batches and
+allow the main ingestion and incremental-processing workflow
+to be developed first.
+
+## TD-011 — Physical deletion demonstration
+
+Status: Planned
+
+Use isolated synthetic records for the physical deletion and
+VACUUM demonstration.
+
+Capture evidence of logical deletion and historical retention
+before performing physical cleanup.
+
+Do not weaken retention safeguards on the main project tables
+without a justified and documented reason.
+
+Rationale:
+The demonstration must show the difference between logical
+deletion and physical removal while protecting the main dataset.
+## TD-012 — Initial pipeline source scope
+
+Status: Decided
+
+Use exactly four successive versioned weekly snapshots as the
+initial pipeline batches:
+
+- Version 999 — 13 November 2026.
+- Version 1000 — 20 November 2026.
+- Version 1001 — 27 November 2026.
+- Version 1002 — 4 December 2026.
+
+The general current CSV/XLSX downloads are excluded.
+
+The April snapshots and historical archive remain investigation-only
+sources. The official data dictionary is retained as reference
+documentation.
+
+Rationale:
+The four successive weekly snapshots provide real historical batches
+for incremental ingestion and comparison. Keeping the initial pipeline
+scope focused avoids mixing different source exports and historical
+data models before the recent-snapshot pipeline is validated.
+
+## TD-013 — Source metadata and integrity
+
+Status: Implemented, subject to final verification
+
+Record the actual file size, CSV row count and SHA-256 hash of every
+retained CSV/XLSX source artifact in datasets/SOURCES.md.
+
+Rationale:
+This makes the local source artifacts identifiable and helps detect
+accidental changes during development and delivery.

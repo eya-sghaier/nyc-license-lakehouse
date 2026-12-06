@@ -53,3 +53,21 @@ Landing -> Bronze -> Silver -> Gold -> DuckDB Analytics
 Dataset investigation and environment inspection are complete.
 The repository structure and initial documentation have been prepared.
 Pipeline implementation has not started.
+
+## Initial implementation scope
+
+The dataset investigation included both recent snapshots and a
+historical archive. However, the first implemented pipeline will
+prioritise the four recent weekly snapshots:
+
+- Version 999 — 13 November 2026
+- Version 1000 — 20 November 2026
+- Version 1001 — 27 November 2026
+- Version 1002 — 4 December 2026
+
+The historical archive remains an investigated source but is deferred
+until the recent-snapshot pipeline works.
+
+The four snapshots provide successive real ingestion batches.
+A separate, documented simulation may be used to demonstrate
+schema evolution if required.

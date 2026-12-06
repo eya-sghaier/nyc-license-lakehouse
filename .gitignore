@@ -38,3 +38,8 @@ Thumbs.db
 
 # Local course documents
 /*.pdf
+# Python build artifacts
+*.egg-info/
+build/
+dist/
+.ipynb_checkpoints/

@@ -81,3 +81,13 @@ The implementation has not started yet.
 Data Engineering — I3
 University of Sfax
 Academic year 2026–2027
+
+## Source data
+
+Raw CSV and XLSX source files are excluded from Git.
+See [datasets/SOURCES.md](datasets/SOURCES.md) for source references,
+the local dataset inventory and reproducibility instructions.
+
+A fresh clone must obtain the required source files before ingestion.
+Historical snapshot availability must be checked separately from
+the current public dataset export.

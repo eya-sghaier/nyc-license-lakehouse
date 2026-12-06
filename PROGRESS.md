@@ -19,22 +19,20 @@ The Lakehouse pipeline has not yet been implemented.
 
 ## Phase 1 — Repository foundation
 
-Status: In progress
+Status: Completed
 
 - [x] Inspect project directory and source files.
 - [x] Define repository structure.
-- [x] Create initial directories.
-- [x] Create .gitignore.
-- [x] Create README.md.
-- [x] Create PROJECT_CONTEXT.md.
-- [x] Create PROJECT_REQUIREMENTS.md.
-- [x] Create ROADMAP.md.
-- [x] Create PROGRESS.md.
-- [x] Create TECHNICAL_DECISIONS.md.
-- [x] Create initial dependency and project configuration files.
-- [ ] Verify Git exclusions.
-- [ ] Initialise Git.
-- [ ] Create initial commit.
+- [x] Create initial directories and documentation.
+- [x] Create project configuration and dependency files.
+- [x] Configure .gitignore.
+- [x] Verify Git exclusions for raw data and runtime files.
+- [x] Initialise Git on the main branch.
+- [x] Create initial commit.
+- [x] Verify clean working tree.
+
+A small documentation and configuration correction remains
+before the Python environment phase.
 
 ## Phase 2 — Python environment
 
@@ -61,4 +59,5 @@ The following components have not yet been implemented:
 
 ## Next action
 
-Verify repository exclusions and initialise Git.
+Complete the repository documentation and configuration cleanup,
+then prepare and verify the Python environment.
