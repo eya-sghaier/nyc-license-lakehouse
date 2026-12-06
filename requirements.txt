@@ -1,4 +1,4 @@
-﻿# Required assignment versions.
+# Required assignment versions.
 # Compatibility must be checked before installation.
 
 deltalake==1.6.6

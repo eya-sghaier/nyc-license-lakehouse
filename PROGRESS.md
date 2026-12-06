@@ -61,3 +61,16 @@ The following components have not yet been implemented:
 
 Complete the repository documentation and configuration cleanup,
 then prepare and verify the Python environment.
+
+## Phase 2 — Python environment
+
+Status: Complete
+
+- Python 3.12.7 virtual environment created.
+- Installed the required versions: deltalake 1.6.6, duckdb 2.0.0, pyarrow 26.0.1.
+- Installed the project in editable mode.
+- Verified package imports, project import, and dependency consistency (`pip check`).
+- Confirmed `.venv` is ignored by Git.
+- Removed UTF-8 BOMs from `pyproject.toml` and `requirements.txt` to ensure compatibility with TOML and packaging parsers.
+
+

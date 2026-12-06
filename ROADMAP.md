@@ -22,13 +22,13 @@ Status: Completed
 A small documentation and configuration cleanup remains.
 
 ## Phase 2 — Python environment
-Status: Not started
+Status: Completed
 
-- Verify required package versions and compatibility.
-- Create project virtual environment.
-- Install pinned dependencies.
-- Verify imports and versions.
-- Document installation.
+- [x] Verify required package versions and compatibility.
+- [x] Create project virtual environment.
+- [x] Install pinned dependencies.
+- [x] Verify imports and versions.
+- [x] Document installation.
 
 ## Phase 3 — Storage foundation
 Status: Not started
