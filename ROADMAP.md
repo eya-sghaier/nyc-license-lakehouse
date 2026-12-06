@@ -30,13 +30,15 @@ Status: Completed
 - [x] Verify imports and versions.
 - [x] Document installation.
 
-## Phase 3 — Storage foundation
-Status: Not started
+## Phase 3 — Local object storage
 
-- Configure SeaweedFS.
-- Verify S3-compatible access.
-- Configure Delta Lake storage access.
-- Test a small Delta table.
+Status: Completed
+
+- [x] Configure SeaweedFS using Docker Compose.
+- [x] Configure persistent storage.
+- [x] Verify local S3 connectivity.
+- [x] Verify authenticated Delta Lake write/read operations.
+- [x] Verify persistence after container restart.
 
 ## Phase 4 — Bronze
 Status: Not started

@@ -182,3 +182,31 @@ retained CSV/XLSX source artifact in datasets/SOURCES.md.
 Rationale:
 This makes the local source artifacts identifiable and helps detect
 accidental changes during development and delivery.
+
+## TD-014 — SeaweedFS as local S3-compatible object storage
+
+Status: Accepted
+
+Decision:
+Use SeaweedFS 4.48 in its Mini all-in-one configuration as the project's
+local S3-compatible object storage.
+
+Configuration:
+- Docker image: `chrislusf/seaweedfs:4.48`
+- S3 endpoint: `http://localhost:8333`
+- Bucket: `lakehouse`
+- Host binding: `127.0.0.1:8333`
+- Persistent storage: Docker named volume mounted at `/data`
+- Credentials: local `.env` file, excluded from Git
+- Delta Lake storage access: delta-rs S3 storage options
+- HTTP access is explicitly enabled for the local endpoint.
+- Virtual-hosted-style requests are disabled.
+
+Verification:
+A diagnostic Delta table was successfully written and read through the
+S3 endpoint. After restarting the SeaweedFS container, the same table
+and its two records were successfully recovered.
+
+Trade-off:
+The single-container deployment is suitable for this local academic
+project. It does not provide production-grade high availability.

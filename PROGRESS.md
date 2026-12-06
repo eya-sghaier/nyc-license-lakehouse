@@ -73,4 +73,28 @@ Status: Complete
 - Confirmed `.venv` is ignored by Git.
 - Removed UTF-8 BOMs from `pyproject.toml` and `requirements.txt` to ensure compatibility with TOML and packaging parsers.
 
+## Phase 3 — Local object storage (SeaweedFS)
 
+Status: Completed 
+
+- [x] Verify Docker Engine and Docker Compose.
+- [x] Pull and verify the pinned SeaweedFS 4.48 image.
+- [x] Configure SeaweedFS through Docker Compose.
+- [x] Expose the S3 endpoint on localhost only (`127.0.0.1:8333`).
+- [x] Configure persistent storage using a Docker named volume.
+- [x] Verify container startup and S3 endpoint availability.
+- [x] Verify authenticated S3 access using local credentials.
+- [x] Write a Delta Lake table to the SeaweedFS S3 bucket.
+- [x] Read the Delta table and verify its contents.
+- [x] Restart the SeaweedFS container and verify that the table remains readable.
+
+Verification results:
+- SeaweedFS image: `chrislusf/seaweedfs:4.48`
+- S3 endpoint: `http://localhost:8333`
+- Bucket: `lakehouse`
+- Diagnostic table: `s3://lakehouse/_system/seaweedfs_connection_probe`
+- Delta table version: `0`
+- Rows recovered after restart: `2`
+- Persistence test: PASSED
+
+The deployment is a single-node local development setup, not a production high-availability configuration.
