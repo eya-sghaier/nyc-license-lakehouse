@@ -1,0 +1,6 @@
+﻿# Required assignment versions.
+# Compatibility must be checked before installation.
+
+deltalake==1.6.6
+duckdb==2.0.0
+pyarrow==26.0.1
