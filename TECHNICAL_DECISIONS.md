@@ -24,7 +24,7 @@ The assignment does not require a cloud account, Spark or Java.
 
 ## TD-003 — Storage architecture
 
-Status: Planned
+Status: Accepted
 
 Use SeaweedFS as local S3-compatible object storage and Delta Lake
 for transactional tables.
@@ -76,30 +76,50 @@ be integrated later if it adds sufficient value.
 
 ## TD-007 — Schema evolution demonstration
 
-Status: Proposed
+Status: Implemented
 
-Use a controlled later batch to introduce a new field if the
-available source snapshots do not naturally demonstrate a
-suitable schema change.
+Decision:
+
+Demonstrate schema evolution using a controlled synthetic batch because
+the four selected real source snapshots share the same schema.
+
+Implementation:
+- Existing Bronze schema: 38 columns.
+- New demonstration column: `demo_optional_score` (`int64`).
+- Delta write uses `schema_mode="merge"`.
+- Synthetic batch ID: `batch_schema_evolution_demo`.
+- Synthetic source filename: `SIMULATED_SCHEMA_EVOLUTION.csv`.
+- Two synthetic records were appended with values 0 and 1.
+
+Verification:
+- Original records: 263,535.
+- Original records with NULL in the new column: 263,535.
+- Synthetic records: 2.
+- Synthetic values: 0 and 1.
+- Final schema: 39 columns.
+- Final Delta version: 6.
+- Final total records: 263,537.
+
+The demonstration is explicitly simulated. It does not represent
+a naturally occurring source-schema change.
 
 Rationale:
-The demonstration must show Delta schema evolution clearly
-without falsely claiming that the source snapshots naturally
-contain the simulated change.
+
+Demonstrate Delta Lake schema evolution and distinguish a missing
+historical value (NULL) from an explicitly assigned zero.
 
 ## TD-008 — Git data exclusions
 
-Status: Partially verified
+Status: Verified
 
 Exclude raw CSV/XLSX datasets and runtime data from Git.
 Preserve investigation scripts and documentation.
 
-The raw CSV/XLSX and data/ exclusions were checked using
-git check-ignore. The initial commit was also inspected to confirm
+The raw CSV/XLSX and runtime data exclusions were checked using
+git check-ignore. The initial commit was inspected to confirm
 that raw datasets and course PDFs were not included.
 
-The .env exclusion rule and .venv exclusion will be checked
-again during environment setup.
+The `.env` and `.venv` exclusions were also verified.
 
 Rationale:
 Avoid large data commits and accidental exposure of local
@@ -210,3 +230,60 @@ and its two records were successfully recovered.
 Trade-off:
 The single-container deployment is suitable for this local academic
 project. It does not provide production-grade high availability.
+
+## TD-015 — Bronze Delta table and batch ingestion
+
+Status: Implemented
+
+Decision:
+
+Implement the Bronze ingestion layer in Python using PyArrow,
+delta-rs and SeaweedFS S3-compatible object storage.
+
+Source scope:
+- Version 999 — 13 November 2026.
+- Version 1000 — 20 November 2026.
+- Version 1001 — 27 November 2026.
+- Version 1002 — 4 December 2026.
+
+Table:
+- URI: `s3://lakehouse/bronze/license_applications`
+- Format: Delta Lake
+- Partition column: `_batch_id`
+- Schema: 35 mapped source columns and 3 technical columns.
+
+Technical metadata:
+- `_source_file`: original source filename.
+- `_ingested_at`: UTC ingestion timestamp.
+- `_batch_id`: ingestion batch identifier.
+
+Ingestion rules:
+- Read source fields as strings before explicit type conversion.
+- Convert date fields to Arrow `date32`.
+- Convert latitude and longitude to `float64`.
+- Preserve identifiers and address codes as strings.
+- Convert empty source fields to null.
+- Preserve source rows, including duplicate application IDs.
+- Reject ingestion when the batch ID already exists.
+- Append new batches to the existing Delta table.
+
+Verification:
+- Four real source batches successfully ingested.
+- Total rows: 263,535.
+- Bronze columns: 38.
+- Partition column: `_batch_id`.
+- All three technical metadata columns have zero null values.
+- Each batch contains three duplicate application ID groups,
+  with three additional duplicate rows.
+- All expected source filenames and batch ingestion timestamps
+  were verified.
+- Automated tests: 10 passed.
+- Real Delta writes and reads were verified against SeaweedFS.
+
+Trade-offs and limitations:
+- The batch ID guard prevents accidental sequential re-ingestion;
+  concurrent ingestion is not supported.
+- The source application ID is not treated as a globally unique key.
+- Schema evolution will be demonstrated separately using a simulated
+  later batch. It is not claimed to have occurred naturally in the
+  four source snapshots.

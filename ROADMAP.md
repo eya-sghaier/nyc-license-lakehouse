@@ -19,7 +19,6 @@ Status: Completed
 - [x] Verify Git exclusions.
 - [x] Initialise Git and create initial commit.
 
-A small documentation and configuration cleanup remains.
 
 ## Phase 2 — Python environment
 Status: Completed
@@ -41,13 +40,24 @@ Status: Completed
 - [x] Verify persistence after container restart.
 
 ## Phase 4 — Bronze
-Status: Not started
 
-- Prepare Landing Zone.
-- Implement batch ingestion.
-- Preserve source lineage.
-- Implement idempotency.
-- Demonstrate schema evolution.
+Status: In progress
+
+- [x] Audit the four source batches and verify their schemas.
+- [x] Inspect the official data dictionary and document source-field mappings.
+- [x] Define the 38-column Bronze schema and type conventions.
+- [x] Implement CSV reading and Arrow type conversion.
+- [x] Configure Delta Lake storage access through SeaweedFS.
+- [x] Implement Bronze Delta ingestion, partitioned by `_batch_id`.
+- [x] Prevent accidental re-ingestion of an existing batch ID.
+- [x] Ingest all four real source batches.
+- [x] Verify row counts, schema, partitioning and technical metadata.
+- [x] Verify preservation of duplicate application IDs.
+- [x] Add automated tests for CSV reading and Bronze writing.
+- [x] Demonstrate simulated schema evolution and verify old-batch NULL values.
+
+The schema evolution demonstration used a clearly identified simulated
+batch. It was not presented as a natural change in the source dataset.
 
 ## Phase 5 — Silver
 Status: Not started
