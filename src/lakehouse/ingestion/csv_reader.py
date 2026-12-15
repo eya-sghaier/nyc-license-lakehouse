@@ -1,4 +1,5 @@
-﻿"""Read and convert a source CSV batch into the canonical Bronze schema."""
+﻿
+"""Read and convert a source CSV batch into the canonical Bronze schema."""
 
 import csv
 from datetime import datetime, timezone
@@ -24,15 +25,16 @@ def read_source_batch(
 ) -> pa.Table:
     """Read one CSV batch and return a typed Arrow table.
 
-    Source rows are preserved: no deduplication or quality filtering
-    is performed here.
+    Original source rows and additional source columns are preserved.
+    No deduplication or quality filtering is performed here.
     """
+
     source_path = Path(path)
 
     if not source_path.is_file():
         raise FileNotFoundError(f"Source CSV not found: {source_path}")
 
-    if not batch_id.strip():
+    if not batch_id or not batch_id.strip():
         raise ValueError("batch_id cannot be empty")
 
     if ingested_at is None:
@@ -42,27 +44,46 @@ def read_source_batch(
 
     ingested_at = ingested_at.astimezone(timezone.utc)
 
-    # Validate the header before configuring PyArrow's column types.
+    # Read and validate the source header.
     with source_path.open("r", encoding="utf-8-sig", newline="") as file:
         header = next(csv.reader(file), [])
 
-    if tuple(header) != EXPECTED_SOURCE_COLUMNS:
-        missing = sorted(set(EXPECTED_SOURCE_COLUMNS) - set(header))
-        unexpected = sorted(set(header) - set(EXPECTED_SOURCE_COLUMNS))
+    if not header or any(not column.strip() for column in header):
+        raise ValueError("Source CSV contains an empty or missing column name.")
 
+    if len(header) != len(set(header)):
+        raise ValueError("Source CSV contains duplicate column names.")
+
+    missing = sorted(set(EXPECTED_SOURCE_COLUMNS) - set(header))
+
+    if missing:
         raise ValueError(
-            "Source CSV schema does not match the expected schema. "
-            f"Missing columns: {missing}. "
-            f"Unexpected columns: {unexpected}. "
-            "Column order is also checked."
+            "Source CSV is missing required columns: "
+            f"{missing}"
         )
 
-    # Read every source column as text first. This prevents automatic
-    # inference from converting identifiers into numbers.
+    # Preserve additional source columns as strings.
+    extra_columns = [
+        column
+        for column in header
+        if column not in EXPECTED_SOURCE_COLUMNS
+    ]
+
+    collisions = sorted(
+        set(extra_columns) & set(BRONZE_SCHEMA.names)
+    )
+
+    if collisions:
+        raise ValueError(
+            "Additional source columns conflict with existing Bronze "
+            f"column names: {collisions}"
+        )
+
+    # Read all source columns as text to preserve identifiers.
     convert_options = pacsv.ConvertOptions(
         column_types={
             column: pa.string()
-            for column in EXPECTED_SOURCE_COLUMNS
+            for column in header
         },
         strings_can_be_null=True,
         null_values=[""],
@@ -75,6 +96,7 @@ def read_source_batch(
 
     arrays = []
 
+    # Convert the original source columns to their canonical types.
     for source_column, bronze_column in SOURCE_TO_BRONZE.items():
         values = source.column(source_column)
 
@@ -98,6 +120,7 @@ def read_source_batch(
 
     row_count = source.num_rows
 
+    # Add ingestion metadata.
     arrays.extend(
         [
             pa.array(
@@ -115,4 +138,19 @@ def read_source_batch(
         ]
     )
 
-    return pa.Table.from_arrays(arrays, schema=BRONZE_SCHEMA)
+    # Append any new source columns without changing the original schema.
+    for column in extra_columns:
+        arrays.append(source.column(column))
+
+    dynamic_schema = pa.schema(
+        list(BRONZE_SCHEMA)
+        + [
+            pa.field(column, pa.string())
+            for column in extra_columns
+        ]
+    )
+
+    return pa.Table.from_arrays(
+        arrays,
+        schema=dynamic_schema,
+    )

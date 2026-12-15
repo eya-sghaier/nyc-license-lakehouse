@@ -136,38 +136,23 @@ Verification:
 
 ## Phase 5 — Silver
 
-Status: Implemented; documentation, dedicated tests and finalisation in progress.
+**Status: Implemented and verified; finalisation in progress.**
 
 ### Implementation
 
-- [x] Confirm the composite business key:
-      `application_id` + `business_unique_id`.
-- [x] Generate a SHA-256-based technical `record_id`.
-- [x] Implement the Silver Delta table, partitioned by `submission_year`.
-- [x] Implement incremental batch processing.
-- [x] Implement Delta MERGE using the composite business key.
-- [x] Preserve `_first_seen_batch_id` and update last-seen metadata.
-- [x] Implement the `dim_business_category` reference dimension.
-- [x] Implement seven data quality rules.
-- [x] Implement quarantine for rejected records.
-- [x] Implement coordinate and date-order flags.
-- [x] Implement derived columns.
-- [x] Implement the processed-batch registry.
-- [x] Implement the quality log.
-- [x] Exclude `contact_phone` from Silver.
-- [x] Exclude the synthetic `demo_optional_score` column from Silver.
-
-### Quality rules
-
-| Rule | Treatment |
-|---|---|
-| Q01 — Missing composite key | Reject |
-| Q02 — Duplicate composite key within batch | Reject all rows in the duplicate group |
-| Q03 — Missing submission date | Reject |
-| Q04 — Missing status | Reject |
-| Q05 — Missing business category | Reject |
-| Q06 — Invalid, incomplete or (0, 0) coordinates | Flag and set coordinates to NULL |
-| Q07 — Closure date before submission date | Flag and set `processing_days` to NULL |
+- [x] Composite business key: `application_id` + `business_unique_id`.
+- [x] SHA-256-based technical `record_id`.
+- [x] Silver Delta table partitioned by `submission_year`.
+- [x] Incremental batch processing and processed-batch registry.
+- [x] Delta MERGE using the composite business key.
+- [x] First-seen and last-seen metadata.
+- [x] `dim_business_category` reference dimension.
+- [x] Seven data quality rules.
+- [x] Quarantine handling for rejected records.
+- [x] Coordinate and date-order flags.
+- [x] Derived columns and quality log.
+- [x] Separate lineage log.
+- [x] Exclusion of `contact_phone` and synthetic `demo_optional_score`.
 
 ### Processing results
 
@@ -179,72 +164,121 @@ Status: Implemented; documentation, dedicated tests and finalisation in progress
 | `batch_1002` | 65,877 | 65,877 | 0 | 8 | 44 |
 | **Total** | **263,535** | **263,535** | **0** | **32** | **170** |
 
-Q06 and Q07 totals represent batch-level occurrences, not distinct
-applications across snapshots.
+Q06 and Q07 totals represent batch-level occurrences, not distinct applications across snapshots.
 
 ### Silver verification
 
-- Silver table: `s3://lakehouse/silver/license_applications`.
-- Rows: 68,885.
-- Columns: 51.
-- Composite keys: 68,885.
+- Silver rows: 68,885.
+- Silver columns: 51.
+- Unique composite keys: 68,885.
 - Missing composite keys: 0.
 - Duplicate composite keys: 0.
 - Processed-batch registry: 4 entries.
-- Quality log: 28 entries (7 rules × 4 batches).
+- Quality log: 28 entries.
 - Reference dimension: 48 categories.
-- No records from the four real batches were quarantined.
+- Quarantined real records: 0.
+- Lineage records: 4, verified against Delta transaction history.
 
-The first batch created the Silver table with 65,887 rows.
-Subsequent MERGE operations inserted 2,998 new composite keys.
-The final Silver table contains 68,885 distinct composite keys.
+The first batch created Silver with 65,887 records. Subsequent MERGE operations inserted 2,998 new composite keys.
 
 ### Remaining work
 
-- [ ] Review and finalise Silver documentation.
-- [x] Implement the separate lineage log and backfill four verified records.
-- [x] Verify source and target Delta version mappings against transaction history.
-- [ ] Add and run automated Silver transformation tests.
-- [ ] Commit the completed Silver implementation and documentation.
+- [ ] Add and run dedicated automated Silver transformation tests.
+- [ ] Finalise the remaining Silver documentation.
+- [ ] Commit the final Phase 5 changes.
 
 ## Phase 6 — Gold
 
-Status: Not started
+**Status: Implemented and validated.**
 
-- Define business aggregates.
-- Implement at least three Gold tables.
-- Implement affected-partition recalculation using overwrite predicates.
-- Validate results.
+- [x] Define four Gold aggregate tables.
+- [x] Implement transformations using DuckDB SQL.
+- [x] Implement partition-level overwrite using predicates.
+- [x] Support schema evolution during Gold writes.
+- [x] Validate annual aggregate totals against Silver.
+- [x] Verify aggregate-key uniqueness.
+- [x] Validate processing-time aggregates.
+
+### Gold tables
+
+| Table | Rows | Delta version |
+|---|---:|---:|
+| `applications_monthly` | 447 | 8 |
+| `applications_by_category` | 848 | 7 |
+| `applications_by_borough` | 374 | 7 |
+| `processing_time` | 1,059 | 3 |
+
+### Validation results
+
+- Annual totals reconcile with Silver:
+  - 2023: 20,192
+  - 2024: 17,953
+  - 2025: 23,336
+  - 2026: 7,404
+- Processing-time aggregates cover 64,406 valid records.
+- Duplicate aggregate keys: 0.
+- Invalid processing-time aggregates: 0.
+- Final result: `GOLD VALIDATION PASSED`.
 
 ## Phase 7 — Analytics
 
-Status: Not started
+**Status: Six analytical scenarios completed; feature scenarios and final documentation remain.**
 
-- Query Gold using DuckDB.
-- Complete 6–8 analytical scenarios.
-- Produce SQL and CSV results or charts for each scenario.
-- Include at least two scenarios demonstrating Lakehouse features.
-- Interpret results and limitations.
+- [x] Execute six analytical SQL scenarios using DuckDB.
+- [x] Export six result CSV files.
+- [x] Generate six visualisations.
+- [x] Document SQL, results, interpretations and limitations for S01–S06.
+- [ ] Incorporate schema evolution as S07.
+- [ ] Incorporate correction through MERGE and time travel as S08.
+- [ ] Complete the eight-scenario documentation and evidence review.
 
-## Phase 8 — Governance and demonstrations
+### Completed scenarios
 
-Status: Not started
+1. Monthly application trends.
+2. New applications vs renewals.
+3. Top business categories.
+4. Geographic distribution by borough.
+5. Application statuses by license type.
+6. Processing time by business category.
 
-- Implement the quality journal.
-- Implement the lineage journal.
-- Implement the deletion registry.
-- Generate the table catalogue.
-- Complete the six mandatory demonstrations, including deletion across layers.
+Result files are generated under `outputs/analysis/`; visualisations are generated under `outputs/visualizations/`.
 
-## Phase 9 — Validation and delivery
+## Phase 8 — Lakehouse demonstrations
 
-Status: Not started
+**Status: Six mandatory demonstration types completed and verified.**
 
-- Automated end-to-end tests.
-- Fresh-clone reproducibility test.
-- Final technical documentation.
-- Installation guide (4–8 pages).
-- Presentation (15–20 slides, parts A and B).
-- Five-minute demonstration video with seven timed shots.
-- Final README and repository delivery.
-- Final review.
+- [x] Schema evolution using synthetic data.
+- [x] Correction through MERGE, audit and time travel.
+- [x] RGPD deletion across Bronze, Silver and Gold.
+- [x] Deletion registry and historical-read verification before VACUUM.
+- [x] CHECK constraint and atomicity.
+- [x] Delta transaction-history verification.
+- [x] Compaction and Z-order measurement.
+
+The demonstrations use isolated synthetic data. The optimization demonstration verified file-count reduction and row preservation; it did not measure query-speed improvement.
+
+## Phase 9 — Governance
+
+**Status: Implemented; final catalogue verification remains.**
+
+- [x] Silver quality log.
+- [x] Processed-batch registry.
+- [x] Separate Silver lineage log.
+- [x] Verification of four source-to-target version mappings.
+- [x] Deletion registry in the RGPD demonstration.
+- [x] Table-catalogue generator.
+- [ ] Generate and inspect the final catalogue after all project tables are ready.
+
+## Phase 10 — Validation and delivery
+
+**Status: In progress.**
+
+- [ ] Dedicated automated Silver transformation tests.
+- [ ] Final technical documentation.
+- [ ] Installation guide PDF (4–8 pages).
+- [ ] Presentation (15–20 slides).
+- [ ] Demonstration video (maximum 5 minutes, following the seven timed sections).
+- [ ] Final README and reproducibility instructions.
+- [ ] Repository content and secret-exclusion checks.
+- [ ] Private GitHub repository and professor access.
+- [ ] Final submission review.

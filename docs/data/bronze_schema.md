@@ -6,8 +6,10 @@
 - Dataset ID: ptev-4hud
 - Input batches: versions 999, 1000, 1001 and 1002
 - Source format: CSV
-- Source columns: 35
-- Bronze columns: 38
+- Original source columns: 35
+- Original Bronze columns: 38
+- Additional source columns are accepted during ingestion and stored as strings.
+
 
 ## 2. Type conventions
 
@@ -106,9 +108,16 @@ Therefore:
 
 ## 8. Schema evolution
 
-The four selected source snapshots currently share the same 35-column
-schema.
+The four selected source snapshots share the same 35-column source schema.
 
-Any later schema-evolution demonstration will be explicitly labelled
-as simulated. It must not be presented as a naturally occurring
-change in these four source snapshots.
+The CSV reader requires all original source columns but accepts additional columns introduced by a later source file. Additional columns are preserved as strings, while the original columns retain their defined Bronze types.
+
+The Delta write uses `schema_mode="merge"` to incorporate new columns into an existing Bronze table.
+
+A separate schema-evolution demonstration was completed using synthetic data because the four real snapshots do not contain a natural schema change.
+
+The demonstration added the synthetic column `demo_optional_score` with type `int64` and two synthetic records.
+
+Bronze evolved from 38 to 39 columns, and its Delta version advanced from 5 to 6. The original 263,535 records were preserved, with NULL values in the newly introduced column.
+
+The synthetic batch is excluded from normal Silver processing and business analysis.

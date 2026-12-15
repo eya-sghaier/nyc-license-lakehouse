@@ -425,3 +425,59 @@ Lineage verification:
 The target versions were matched against the Silver Delta transaction history.
 - Lineage table: `s3://lakehouse/governance/silver_lineage`.
 - Verified records: 4.
+
+## TD-017 — Gold aggregation and partition-level refresh
+
+**Status: Implemented and validated**
+
+### Decision
+
+Implement the Gold layer using DuckDB SQL for aggregation and delta-rs for writing Delta tables.
+
+Gold is derived from the current Silver table:
+
+- Source: `s3://lakehouse/silver/license_applications`
+- Source records: 68,885
+- Source columns: 51
+
+### Aggregate tables
+
+Create four Gold tables:
+
+| Table | Purpose | Partition |
+|---|---|---|
+| `gold/applications_monthly` | Monthly application counts by application type, renewal indicator and status | `submission_year` |
+| `gold/applications_by_category` | Application counts by business category, license type, application type, renewal indicator and status | `submission_year` |
+| `gold/applications_by_borough` | Application counts by borough, license type, application type, renewal indicator and status | `submission_year` |
+| `gold/processing_time` | Completed application counts and processing-time statistics | `submission_year` |
+
+### Refresh strategy
+
+- Calculate aggregates separately for each submission year.
+- Create each table on its initial write.
+- For an existing table, overwrite only the affected year using a partition predicate.
+- Use schema merging when writing to an existing Gold table.
+
+This avoids replacing unaffected years during a targeted refresh.
+
+### Validation
+
+The four Gold tables were built and validated against Silver.
+
+- Monthly applications: 447 rows.
+- Applications by category: 848 rows.
+- Applications by borough: 374 rows.
+- Processing time: 1,059 rows.
+- Annual totals in the first three aggregate tables reconcile with Silver for 2023–2026.
+- Processing-time aggregates cover 64,406 valid records.
+- Duplicate aggregate keys: 0.
+- Invalid processing-time aggregates: 0.
+
+Final validation result: `GOLD VALIDATION PASSED`.
+
+### Trade-offs and limitations
+
+- The current implementation loads the Silver table into an Arrow table before running DuckDB aggregations. This is suitable for the current dataset but requires memory proportional to the loaded data.
+- The four Gold tables are written independently. There is no single transaction covering all four writes.
+- A failure during a multi-table refresh may leave some Gold tables updated while others remain unchanged.
+- Processing is designed for a single writer.
