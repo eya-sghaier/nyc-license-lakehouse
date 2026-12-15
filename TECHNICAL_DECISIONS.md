@@ -287,3 +287,141 @@ Trade-offs and limitations:
 - Schema evolution will be demonstrated separately using a simulated
   later batch. It is not claimed to have occurred naturally in the
   four source snapshots.
+
+## TD-016 — Silver transformation, quality rules and incremental MERGE
+
+Status: Implemented
+
+Decision:
+
+Implement the Silver layer in Python using DuckDB SQL, PyArrow and
+delta-rs. Process the four real Bronze batches incrementally and maintain
+one current Silver record per composite business key.
+
+Source table:
+- URI: `s3://lakehouse/bronze/license_applications`
+- Input: the four real batches, versions 999–1002.
+- Bronze version at Silver processing time: 6.
+
+Silver table:
+- URI: `s3://lakehouse/silver/license_applications`
+- Format: Delta Lake.
+- Partition column: `submission_year`.
+- Columns: 51.
+- Current row count: 68,885.
+
+Technical identifier:
+
+Use `application_id` + `business_unique_id` as the composite business key.
+Generate `record_id` as its SHA-256-based technical identifier.
+
+`application_id` alone is not unique in the source. The composite key was
+verified as complete and unique in all four real snapshots.
+
+Incremental processing:
+
+- Maintain a processed-batch registry at
+  `s3://lakehouse/silver/_metadata/processed_batches`.
+- Skip batches already registered.
+- Create the Silver table from the first processed batch.
+- Use Delta MERGE on the composite business key for subsequent batches.
+- Preserve `_first_seen_batch_id` when a record is updated.
+- Update last-seen metadata when a record is encountered again.
+- Do not interpret absence from a later snapshot as a deletion.
+
+Data quality:
+
+Implement seven checks, recorded in
+`s3://lakehouse/governance/quality_log`.
+
+Rejection rules:
+- Q01: missing composite business key.
+- Q02: duplicate composite business key within a batch.
+- Q03: missing submission date.
+- Q04: missing application status.
+- Q05: missing business category.
+
+Flagging rules:
+- Q06: incomplete, invalid, out-of-range or (0, 0) coordinates.
+  Invalid coordinates are set to NULL; the record is retained.
+- Q07: closure date preceding submission date.
+  The record is retained and `processing_days` is set to NULL.
+
+For Q02, all rows belonging to a duplicated composite-key group are
+rejected. The implementation does not select an arbitrary winning row.
+No such duplicate composite keys were found in the four real batches.
+
+Quarantine:
+- URI: `s3://lakehouse/silver/quarantine`.
+- Rejected records are written to the quarantine table.
+- No records from the four real batches were quarantined.
+
+Reference dimension:
+- URI: `s3://lakehouse/silver/dim_business_category`.
+- 48 observed business categories.
+
+Data minimisation:
+- Exclude `contact_phone` from Silver.
+- Exclude the synthetic Bronze-only `demo_optional_score` column.
+- Preserve legitimate missing optional values as NULL, including
+  missing license numbers, boroughs, address types and optional dates.
+
+Verification:
+
+| Batch | Source rows | Accepted | Quarantined | Q06 flags | Q07 flags |
+|---|---:|---:|---:|---:|---:|
+| batch_999 | 65,887 | 65,887 | 0 | 8 | 41 |
+| batch_1000 | 65,886 | 65,886 | 0 | 8 | 42 |
+| batch_1001 | 65,885 | 65,885 | 0 | 8 | 43 |
+| batch_1002 | 65,877 | 65,877 | 0 | 8 | 44 |
+| **Total** | **263,535** | **263,535** | **0** | **32** | **170** |
+
+Q06 and Q07 totals count batch-level occurrences. They do not represent
+distinct applications across the snapshots.
+
+Final Silver verification:
+- Rows: 68,885.
+- Columns: 51.
+- Composite keys: 68,885.
+- Missing composite keys: 0.
+- Duplicate composite keys: 0.
+- Processed-batch registry entries: 4.
+- Quality-log entries: 28 (7 rules × 4 batches).
+- Reference dimension rows: 48.
+
+The first batch created the Silver table with 65,887 rows.
+The subsequent MERGE operations inserted 2,998 new keys.
+The resulting table contains 68,885 distinct composite keys.
+
+Trade-offs and limitations:
+
+- The four snapshots are treated as successive observations, not as
+  deletion instructions. A record missing from a later snapshot is
+  therefore not automatically deleted.
+- Q06 and Q07 retain flagged records rather than rejecting them.
+- The quality log and separate table-to-table lineage log are implemented.
+- Four lineage records were backfilled and verified against Delta transaction
+  history. The backfill's `recorded_at` represents the backfill time,
+  not the original Silver processing time.
+- The lineage records identify Bronze version 6 as the source snapshot
+  and Silver versions 0–3 as the corresponding target commits.
+- Automatic lineage creation for a newly processed batch has been
+  implemented in the pipeline but has not yet been verified through
+  a new end-to-end batch execution.
+- The current batch registry records the Bronze table version observed
+  during Silver processing. It does not identify the original commit
+  version at which each source batch was first ingested.
+- The implementation assumes a single writer for the affected tables.
+
+Lineage verification:
+
+| Batch | Source version | Target version | Operation |
+|---|---:|---:|---|
+| batch_999 | 6 | 0 | CREATE |
+| batch_1000 | 6 | 1 | MERGE |
+| batch_1001 | 6 | 2 | MERGE |
+| batch_1002 | 6 | 3 | MERGE |
+
+The target versions were matched against the Silver Delta transaction history.
+- Lineage table: `s3://lakehouse/governance/silver_lineage`.
+- Verified records: 4.

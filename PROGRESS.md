@@ -71,7 +71,7 @@ The deployment is a single-node local development setup, not a production high-a
 
 ## Phase 4 — Bronze ingestion
 
-Status: In progress
+Status: Complete
 
 ### Implementation
 
@@ -87,7 +87,7 @@ Status: In progress
 
 ### Real ingestion results
 
-| Batch | Source version | Rows |
+| Batch | Source snapshot version | Rows |
 |---|---:|---:|
 | `batch_999` | 999 | 65,887 |
 | `batch_1000` | 1000 | 65,886 |
@@ -98,23 +98,14 @@ Status: In progress
 ### Bronze verification
 
 - Delta table: `s3://lakehouse/bronze/license_applications`
-- Current Delta version after real ingestion: 5.
-- Columns: 38.
+- Delta version after real ingestion: 5.
+- Columns after real ingestion: 38.
 - Partition column: `_batch_id`.
 - All four expected batches are present.
 - All technical metadata columns have zero null values.
 - Source filenames and UTC ingestion timestamps verified.
-- Three duplicate ID groups preserved per batch.
+- Three duplicate application-ID groups preserved per batch.
 - Original source records were not deduplicated in Bronze.
-- Delta version after the schema evolution demonstration: 6.
-- Final Bronze schema: 39 columns, including `demo_optional_score`.
-- Final Bronze row count: 263,537 (263,535 real records and 2 synthetic records).
-
-### Automated verification
-
-- CSV reader and Bronze writer tests: 10 passed.
-- `pip check`: no broken requirements found.
-- Real SeaweedFS Delta ingestion and independent read-back: passed.
 
 ### Schema evolution demonstration
 
@@ -129,29 +120,92 @@ Schema evolution was demonstrated using a separate simulated batch;
 it was not a natural change in the source dataset.
 
 Verification:
-- Original records: 263,535.
+- Original real records: 263,535.
 - Synthetic records: 2.
 - Final Bronze table: 263,537 records, 39 columns.
 - Delta version: 6.
-- All original records have NULL in the new column.
+- All original records have NULL in `demo_optional_score`.
 
-### Remaining work
+### Automated verification
 
-- [ ] Review and finalise Phase 4 documentation.
-- [ ] Run final checks and commit Phase 4.
+- [x] Project test suite: 10 passed, including CSV reader and Bronze writer tests.
+- [x] `pip check`: no broken requirements found.
+- [x] Real SeaweedFS Delta ingestion and independent read-back verified.
+
+---
 
 ## Phase 5 — Silver
 
-Status: Not started
+Status: Implemented; documentation, dedicated tests and finalisation in progress.
 
-- Reconcile source records and define cleaning rules.
-- Define technical identifiers and deduplication strategy.
-- Implement the reference dimension.
-- Implement at least five data quality checks.
-- Implement quarantine.
-- Implement derived columns.
-- Implement incremental APPEND and MERGE.
-- Record quality and lineage metrics.
+### Implementation
+
+- [x] Confirm the composite business key:
+      `application_id` + `business_unique_id`.
+- [x] Generate a SHA-256-based technical `record_id`.
+- [x] Implement the Silver Delta table, partitioned by `submission_year`.
+- [x] Implement incremental batch processing.
+- [x] Implement Delta MERGE using the composite business key.
+- [x] Preserve `_first_seen_batch_id` and update last-seen metadata.
+- [x] Implement the `dim_business_category` reference dimension.
+- [x] Implement seven data quality rules.
+- [x] Implement quarantine for rejected records.
+- [x] Implement coordinate and date-order flags.
+- [x] Implement derived columns.
+- [x] Implement the processed-batch registry.
+- [x] Implement the quality log.
+- [x] Exclude `contact_phone` from Silver.
+- [x] Exclude the synthetic `demo_optional_score` column from Silver.
+
+### Quality rules
+
+| Rule | Treatment |
+|---|---|
+| Q01 — Missing composite key | Reject |
+| Q02 — Duplicate composite key within batch | Reject all rows in the duplicate group |
+| Q03 — Missing submission date | Reject |
+| Q04 — Missing status | Reject |
+| Q05 — Missing business category | Reject |
+| Q06 — Invalid, incomplete or (0, 0) coordinates | Flag and set coordinates to NULL |
+| Q07 — Closure date before submission date | Flag and set `processing_days` to NULL |
+
+### Processing results
+
+| Batch | Source rows | Accepted | Quarantined | Q06 flags | Q07 flags |
+|---|---:|---:|---:|---:|---:|
+| `batch_999` | 65,887 | 65,887 | 0 | 8 | 41 |
+| `batch_1000` | 65,886 | 65,886 | 0 | 8 | 42 |
+| `batch_1001` | 65,885 | 65,885 | 0 | 8 | 43 |
+| `batch_1002` | 65,877 | 65,877 | 0 | 8 | 44 |
+| **Total** | **263,535** | **263,535** | **0** | **32** | **170** |
+
+Q06 and Q07 totals represent batch-level occurrences, not distinct
+applications across snapshots.
+
+### Silver verification
+
+- Silver table: `s3://lakehouse/silver/license_applications`.
+- Rows: 68,885.
+- Columns: 51.
+- Composite keys: 68,885.
+- Missing composite keys: 0.
+- Duplicate composite keys: 0.
+- Processed-batch registry: 4 entries.
+- Quality log: 28 entries (7 rules × 4 batches).
+- Reference dimension: 48 categories.
+- No records from the four real batches were quarantined.
+
+The first batch created the Silver table with 65,887 rows.
+Subsequent MERGE operations inserted 2,998 new composite keys.
+The final Silver table contains 68,885 distinct composite keys.
+
+### Remaining work
+
+- [ ] Review and finalise Silver documentation.
+- [x] Implement the separate lineage log and backfill four verified records.
+- [x] Verify source and target Delta version mappings against transaction history.
+- [ ] Add and run automated Silver transformation tests.
+- [ ] Commit the completed Silver implementation and documentation.
 
 ## Phase 6 — Gold
 

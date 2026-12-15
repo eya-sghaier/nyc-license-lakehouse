@@ -48,6 +48,30 @@ DuckDB performs analytical SQL queries.
 - Docker and Docker Compose
 - Git
 
+## Current implementation
+
+### Bronze
+
+- Four real weekly snapshots ingested.
+- 263,535 real source records.
+- 38 columns after real ingestion.
+- Delta version 6 after the schema evolution demonstration.
+- 263,537 total rows, including two synthetic demonstration records.
+- Partitioned by `_batch_id`.
+
+### Silver
+
+- 68,885 current records.
+- 51 columns.
+- Composite key: `application_id` + `business_unique_id`.
+- Incremental processing using Delta MERGE.
+- Seven data quality rules.
+- Quarantine, quality log and processed-batch registry.
+- Reference dimension containing 48 business categories.
+- Separate lineage log with four verified historical records.
+
+The four real source batches produced no quarantined records.
+
 ## Repository structure
 
 - `datasets/`: source investigation scripts and local source files
@@ -154,6 +178,31 @@ adding a synthetic column and two synthetic records.
 These records are excluded from normal business processing.
 See `docs/demonstrations/schema_evolution.md`.
 
+The schema evolution demonstration is a one-time operation against the
+initial Bronze state. Do not rerun it against an already modified table.
+
+### 5. Run Silver transformations
+
+After Bronze ingestion, execute:
+
+```powershell
+python scripts/run_silver.py
+```
+The pipeline:
+- Processes unprocessed Bronze batches.
+- Applies the seven data quality rules.
+- Writes accepted records to the Silver Delta table.
+- Sends rejected records to quarantine.
+- Updates the reference dimension and quality log.
+- Records processed batches and lineage information.
+Already processed batches are skipped using the processed-batch registry.
+
+Silver Delta table:
+
+s3://lakehouse/silver/license_applications
+
+The four existing lineage records were backfilled and verified against Delta transaction history. Automatic lineage recording for newly processed batches is implemented but has not yet been verified end-to-end.
+
 ## Data source
 
 NYC Open Data — License Applications
@@ -162,18 +211,28 @@ https://data.cityofnewyork.us/Business/License-Applications/ptev-4hud
 
 The initial pipeline uses four successive weekly snapshots.
 
-The historical archive and older snapshots are retained for investigation and are not part of the initial ingestion scope.
-
 See `datasets/SOURCES.md` for source references, local artifact inventory, file sizes, row counts and SHA-256 hashes.
 
 ## Project status
 
-- Repository foundation: completed.
-- Python environment: completed.
-- SeaweedFS object storage: completed.
-- Bronze ingestion: implemented and verified.
-- Simulated schema evolution: implemented and verified.
-- Silver, Gold, analytics and governance: pending.
+| Component | Status |
+|---|---|
+| Repository foundation | Complete |
+| Python environment | Complete |
+| SeaweedFS object storage | Implemented and verified |
+| Bronze ingestion | Implemented and verified |
+| Schema evolution demonstration | Implemented and verified |
+| Silver transformations | Implemented and verified |
+| Silver quality and quarantine | Implemented and verified |
+| Silver lineage log | Implemented; four records verified |
+| Gold transformations | Pending |
+| Analytical scenarios | Pending |
+| Remaining lakehouse demonstrations | Pending |
+| Table catalogue | Pending |
+| Installation guide | Pending |
+| Presentation and demonstration video | Pending |
+
+The project is an ongoing academic implementation.
 
 ## Academic context
 
