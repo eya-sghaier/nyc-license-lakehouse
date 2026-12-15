@@ -1,483 +1,194 @@
 ﻿# Technical Decisions
 
-This document records decisions, their rationale and their status.
-Proposed decisions are not treated as implemented features.
+This document records the main technical decisions, their rationale, and relevant trade-offs. Proposed decisions are not treated as implemented features.
 
 ## TD-001 — Repository root
 
-Status: Decided
+**Status:** Decided
 
-Use the existing Project directory as the Git repository root.
-
-Rationale:
-It already contains the assignment material, source dataset
-and investigation directory.
+Use the existing Project directory as the Git repository root to keep source code, documentation, and project material together.
 
 ## TD-002 — Local execution
 
-Status: Decided
+**Status:** Decided
 
-Use a local CPU-based environment with Docker.
-
-Rationale:
-The assignment does not require a cloud account, Spark or Java.
+Use a local CPU-based environment with Docker. A cloud account, Spark cluster, or Java installation is not required.
 
 ## TD-003 — Storage architecture
 
-Status: Accepted
+**Status:** Accepted
 
-Use SeaweedFS as local S3-compatible object storage and Delta Lake
-for transactional tables.
+Use SeaweedFS for local S3-compatible object storage and Delta Lake for transactional tables.
 
-Rationale:
-This satisfies the required local Lakehouse architecture.
+This provides the storage foundation for the local Lakehouse.
 
 ## TD-004 — Preserve raw sources
 
-Status: Decided
+**Status:** Decided
 
-Keep original source files unchanged in the investigation/source area
-and preserve source-specific records in Bronze.
+Keep original source files unchanged in `datasets/` and preserve source records in Bronze.
 
-Rationale:
-Source reconciliation and historical comparisons require traceability.
+This ensures source traceability and allows historical comparisons.
 
-## TD-005 — Duplicate application IDs
+## TD-005 — Application identity
 
-Status: Investigation finding
+**Status:** Implemented
 
-Do not assume application_id is unique.
-Do not blindly remove duplicate records.
+Do not treat `application_id` as a unique identifier.
 
-Rationale:
-Recent snapshots contain duplicate-ID groups with differing
-record attributes.
+Use the composite key `application_id` + `business_unique_id` to identify records in Silver. This was verified as complete and unique across the four selected snapshots.
 
-The Silver resolution strategy remains to be designed and tested.
-Any provisional use of application_id as a merge key must be
-limited to records shown to be unambiguous.
+**Rationale:** Duplicate application IDs can refer to different businesses and must not be removed blindly.
 
-## TD-006 — Archive and current source reconciliation
+## TD-006 — Historical archive scope
 
-Status: Investigation finding
+**Status:** Deferred
 
-Do not blindly concatenate the archive and current dataset.
+Exclude the historical archive and April snapshots from the initial pipeline. Focus on the four successive weekly snapshots selected for the project.
 
-Rationale:
-Shared application IDs can have differing attributes, including
-submission dates, business names and licence numbers.
-
-The initial implementation will prioritise the four recent weekly
-snapshots. Historical archive integration is deferred until the
-recent-snapshot pipeline works.
-
-The archive remains available as an investigated source and may
-be integrated later if it adds sufficient value.
+**Rationale:** Archive and current exports can contain conflicting records and different data characteristics. Integrating them requires a separate reconciliation strategy.
 
 ## TD-007 — Schema evolution demonstration
 
-Status: Implemented
+**Status:** Implemented
 
-Decision:
+Demonstrate schema evolution through a controlled synthetic Bronze batch because the four real snapshots share the same schema.
 
-Demonstrate schema evolution using a controlled synthetic batch because
-the four selected real source snapshots share the same schema.
+- Add `demo_optional_score` (`int64`) using Delta schema merging.
+- Append two synthetic records with values `0` and `1`.
+- Keep the demonstration batch excluded from normal Silver processing and business analysis.
 
-Implementation:
-- Existing Bronze schema: 38 columns.
-- New demonstration column: `demo_optional_score` (`int64`).
-- Delta write uses `schema_mode="merge"`.
-- Synthetic batch ID: `batch_schema_evolution_demo`.
-- Synthetic source filename: `SIMULATED_SCHEMA_EVOLUTION.csv`.
-- Two synthetic records were appended with values 0 and 1.
-
-Verification:
-- Original records: 263,535.
-- Original records with NULL in the new column: 263,535.
-- Synthetic records: 2.
-- Synthetic values: 0 and 1.
-- Final schema: 39 columns.
-- Final Delta version: 6.
-- Final total records: 263,537.
-
-The demonstration is explicitly simulated. It does not represent
-a naturally occurring source-schema change.
-
-Rationale:
-
-Demonstrate Delta Lake schema evolution and distinguish a missing
-historical value (NULL) from an explicitly assigned zero.
+The demonstration illustrates how existing records receive `NULL` for a newly introduced column. It does not represent a natural source-schema change.
 
 ## TD-008 — Git data exclusions
 
-Status: Verified
+**Status:** Verified
 
-Exclude raw CSV/XLSX datasets and runtime data from Git.
-Preserve investigation scripts and documentation.
+Exclude raw datasets, runtime data, `.env`, and `.venv` from Git. Keep source code, investigation scripts, and documentation version-controlled.
 
-The raw CSV/XLSX and runtime data exclusions were checked using
-git check-ignore. The initial commit was inspected to confirm
-that raw datasets and course PDFs were not included.
-
-The `.env` and `.venv` exclusions were also verified.
-
-Rationale:
-Avoid large data commits and accidental exposure of local
-configuration while retaining useful reproducibility material.
+**Rationale:** Avoid committing large datasets or local configuration while preserving reproducibility.
 
 ## TD-009 — Batch model
 
-Status: Proposed
+**Status:** Implemented
 
-Treat each downloaded weekly snapshot as a separate ingestion batch.
-Preserve each source snapshot in Landing and retain its batch
-identity in Bronze.
+Treat each weekly snapshot as a separate ingestion batch. Read the retained source files directly from `datasets/` and preserve their batch identity in Bronze.
 
-Silver will represent the reconciled analytical state using
-incremental processing.
+Silver maintains the reconciled analytical state through incremental processing.
 
-Rationale:
-This allows successive snapshots to be processed and compared
-without losing source history.
+## TD-010 — Initial pipeline source scope
 
-## TD-010 — Historical archive scope
+**Status:** Decided
 
-Status: Deferred
-
-Do not make historical archive integration a prerequisite for
-the first working pipeline.
-
-Rationale:
-The four recent snapshots provide successive real batches and
-allow the main ingestion and incremental-processing workflow
-to be developed first.
-
-## TD-011 — Physical deletion demonstration
-
-Status: Planned
-
-Use isolated synthetic records for the physical deletion and
-VACUUM demonstration.
-
-Capture evidence of logical deletion and historical retention
-before performing physical cleanup.
-
-Do not weaken retention safeguards on the main project tables
-without a justified and documented reason.
-
-Rationale:
-The demonstration must show the difference between logical
-deletion and physical removal while protecting the main dataset.
-## TD-012 — Initial pipeline source scope
-
-Status: Decided
-
-Use exactly four successive versioned weekly snapshots as the
-initial pipeline batches:
+Use exactly four successive versioned snapshots:
 
 - Version 999 — 13 November 2026.
 - Version 1000 — 20 November 2026.
 - Version 1001 — 27 November 2026.
 - Version 1002 — 4 December 2026.
 
-The general current CSV/XLSX downloads are excluded.
+Exclude general current downloads from the pipeline. Retain the April snapshots, historical archive, and official data dictionary for investigation or reference.
 
-The April snapshots and historical archive remain investigation-only
-sources. The official data dictionary is retained as reference
-documentation.
+## TD-011 — Source metadata and integrity
 
-Rationale:
-The four successive weekly snapshots provide real historical batches
-for incremental ingestion and comparison. Keeping the initial pipeline
-scope focused avoids mixing different source exports and historical
-data models before the recent-snapshot pipeline is validated.
+**Status:** Verified
 
-## TD-013 — Source metadata and integrity
+Record the file size, CSV row count, and SHA-256 hash of each retained source artifact in `datasets/SOURCES.md`.
 
-Status: Implemented, subject to final verification
+This helps identify source files and detect accidental modifications.
 
-Record the actual file size, CSV row count and SHA-256 hash of every
-retained CSV/XLSX source artifact in datasets/SOURCES.md.
+## TD-012 — SeaweedFS configuration
 
-Rationale:
-This makes the local source artifacts identifiable and helps detect
-accidental changes during development and delivery.
+**Status:** Implemented
 
-## TD-014 — SeaweedFS as local S3-compatible object storage
+Use SeaweedFS 4.48 in a local Docker container.
 
-Status: Accepted
-
-Decision:
-Use SeaweedFS 4.48 in its Mini all-in-one configuration as the project's
-local S3-compatible object storage.
-
-Configuration:
-- Docker image: `chrislusf/seaweedfs:4.48`
 - S3 endpoint: `http://localhost:8333`
 - Bucket: `lakehouse`
 - Host binding: `127.0.0.1:8333`
-- Persistent storage: Docker named volume mounted at `/data`
-- Credentials: local `.env` file, excluded from Git
-- Delta Lake storage access: delta-rs S3 storage options
-- HTTP access is explicitly enabled for the local endpoint.
-- Virtual-hosted-style requests are disabled.
+- Persistent Docker volume for storage.
+- Credentials stored in `.env`, excluded from Git.
+- Delta Lake accesses storage through delta-rs S3 options.
 
-Verification:
-A diagnostic Delta table was successfully written and read through the
-S3 endpoint. After restarting the SeaweedFS container, the same table
-and its two records were successfully recovered.
+Storage persistence was verified across container restarts.
 
-Trade-off:
-The single-container deployment is suitable for this local academic
-project. It does not provide production-grade high availability.
+**Trade-off:** The single-container configuration is suitable for this academic project but does not provide production-grade high availability.
 
-## TD-015 — Bronze Delta table and batch ingestion
+## TD-013 — Bronze ingestion
 
-Status: Implemented
+**Status:** Implemented
 
-Decision:
+Implement Bronze ingestion in Python using PyArrow, delta-rs, and SeaweedFS.
 
-Implement the Bronze ingestion layer in Python using PyArrow,
-delta-rs and SeaweedFS S3-compatible object storage.
+Store the four real batches in `bronze/license_applications`, partitioned by `_batch_id`.
 
-Source scope:
-- Version 999 — 13 November 2026.
-- Version 1000 — 20 November 2026.
-- Version 1001 — 27 November 2026.
-- Version 1002 — 4 December 2026.
+Preserve source records and add technical metadata:
 
-Table:
-- URI: `s3://lakehouse/bronze/license_applications`
-- Format: Delta Lake
-- Partition column: `_batch_id`
-- Schema: 35 mapped source columns and 3 technical columns.
+- `_source_file`
+- `_ingested_at`
+- `_batch_id`
 
-Technical metadata:
-- `_source_file`: original source filename.
-- `_ingested_at`: UTC ingestion timestamp.
-- `_batch_id`: ingestion batch identifier.
+Read source fields as strings before explicit type conversion. Preserve identifiers as strings and retain duplicate application IDs.
 
-Ingestion rules:
-- Read source fields as strings before explicit type conversion.
-- Convert date fields to Arrow `date32`.
-- Convert latitude and longitude to `float64`.
-- Preserve identifiers and address codes as strings.
-- Convert empty source fields to null.
-- Preserve source rows, including duplicate application IDs.
-- Reject ingestion when the batch ID already exists.
-- Append new batches to the existing Delta table.
+**Trade-off:** The batch-existence check prevents sequential re-ingestion but does not support concurrent writers.
 
-Verification:
-- Four real source batches successfully ingested.
-- Total rows: 263,535.
-- Bronze columns: 38.
-- Partition column: `_batch_id`.
-- All three technical metadata columns have zero null values.
-- Each batch contains three duplicate application ID groups,
-  with three additional duplicate rows.
-- All expected source filenames and batch ingestion timestamps
-  were verified.
-- Automated tests: 10 passed.
-- Real Delta writes and reads were verified against SeaweedFS.
+## TD-014 — Silver transformation and quality
 
-Trade-offs and limitations:
-- The batch ID guard prevents accidental sequential re-ingestion;
-  concurrent ingestion is not supported.
-- The source application ID is not treated as a globally unique key.
-- Schema evolution will be demonstrated separately using a simulated
-  later batch. It is not claimed to have occurred naturally in the
-  four source snapshots.
+**Status:** Implemented
 
-## TD-016 — Silver transformation, quality rules and incremental MERGE
+Use Python, DuckDB SQL, PyArrow, and delta-rs to build an incremental Silver layer.
 
-Status: Implemented
+- Use `application_id` + `business_unique_id` as the business key.
+- Use a SHA-256-based `record_id` as the technical identifier.
+- Use Delta MERGE to update existing records and insert new ones.
+- Preserve first-seen metadata and track subsequent observations.
+- Do not interpret absence from a later snapshot as deletion.
 
-Decision:
+Implement seven quality checks: five rejection rules and two flagging rules. Rejected records are directed to quarantine; flagged records remain in Silver.
 
-Implement the Silver layer in Python using DuckDB SQL, PyArrow and
-delta-rs. Process the four real Bronze batches incrementally and maintain
-one current Silver record per composite business key.
+Exclude `contact_phone` and the Bronze-only synthetic schema-evolution column from Silver.
 
-Source table:
-- URI: `s3://lakehouse/bronze/license_applications`
-- Input: the four real batches, versions 999–1002.
-- Bronze version at Silver processing time: 6.
+**Trade-offs and limitations:**
+- The four real batches produced no quarantined records.
+- Quality and lineage records are stored in separate Delta tables.
+- The implementation assumes a single writer.
+- Multi-table Silver updates are not one atomic transaction.
+- Historical lineage records were verified against Delta transaction history; automatic lineage creation has been implemented but not yet verified through a new end-to-end batch execution.
 
-Silver table:
-- URI: `s3://lakehouse/silver/license_applications`
-- Format: Delta Lake.
-- Partition column: `submission_year`.
-- Columns: 51.
-- Current row count: 68,885.
+## TD-015 — Gold aggregation and refresh
 
-Technical identifier:
+**Status:** Implemented and validated
 
-Use `application_id` + `business_unique_id` as the composite business key.
-Generate `record_id` as its SHA-256-based technical identifier.
+Use DuckDB SQL for aggregation and delta-rs for writing four Gold Delta tables:
 
-`application_id` alone is not unique in the source. The composite key was
-verified as complete and unique in all four real snapshots.
+- `gold/applications_monthly`
+- `gold/applications_by_category`
+- `gold/applications_by_borough`
+- `gold/processing_time`
 
-Incremental processing:
+Partition tables by `submission_year`. Refresh only the affected year using a partition predicate, rather than replacing unaffected years.
 
-- Maintain a processed-batch registry at
-  `s3://lakehouse/silver/_metadata/processed_batches`.
-- Skip batches already registered.
-- Create the Silver table from the first processed batch.
-- Use Delta MERGE on the composite business key for subsequent batches.
-- Preserve `_first_seen_batch_id` when a record is updated.
-- Update last-seen metadata when a record is encountered again.
-- Do not interpret absence from a later snapshot as a deletion.
+**Trade-offs and limitations:**
+- Silver is currently loaded into memory as an Arrow table before aggregation.
+- Gold tables are written independently, so a failed refresh may leave some tables updated and others unchanged.
+- Processing assumes a single writer.
 
-Data quality:
+All four tables passed validation against Silver.
 
-Implement seven checks, recorded in
-`s3://lakehouse/governance/quality_log`.
+## TD-016 — Analytics
 
-Rejection rules:
-- Q01: missing composite business key.
-- Q02: duplicate composite business key within a batch.
-- Q03: missing submission date.
-- Q04: missing application status.
-- Q05: missing business category.
+**Status:** Implemented
 
-Flagging rules:
-- Q06: incomplete, invalid, out-of-range or (0, 0) coordinates.
-  Invalid coordinates are set to NULL; the record is retained.
-- Q07: closure date preceding submission date.
-  The record is retained and `processing_days` is set to NULL.
+Use DuckDB SQL to execute eight analytical scenarios covering application trends, renewals, categories, boroughs, statuses, processing times, schema evolution, and correction using MERGE and time travel.
 
-For Q02, all rows belonging to a duplicated composite-key group are
-rejected. The implementation does not select an arbitrary winning row.
-No such duplicate composite keys were found in the four real batches.
+Export analytical results to CSV files under `outputs/analysis`.
 
-Quarantine:
-- URI: `s3://lakehouse/silver/quarantine`.
-- Rejected records are written to the quarantine table.
-- No records from the four real batches were quarantined.
+## TD-017 — Isolated Lakehouse demonstrations
 
-Reference dimension:
-- URI: `s3://lakehouse/silver/dim_business_category`.
-- 48 observed business categories.
+**Status:** Implemented
 
-Data minimisation:
-- Exclude `contact_phone` from Silver.
-- Exclude the synthetic Bronze-only `demo_optional_score` column.
-- Preserve legitimate missing optional values as NULL, including
-  missing license numbers, boroughs, address types and optional dates.
+Use isolated synthetic data to demonstrate correction and time travel, transaction history, CHECK constraints and atomicity, logical and physical deletion with VACUUM, and file optimization through compaction and Z-ordering.
 
-Verification:
+Keep these demonstrations separate from the real project dataset to avoid modifying or weakening its data and retention safeguards.
 
-| Batch | Source rows | Accepted | Quarantined | Q06 flags | Q07 flags |
-|---|---:|---:|---:|---:|---:|
-| batch_999 | 65,887 | 65,887 | 0 | 8 | 41 |
-| batch_1000 | 65,886 | 65,886 | 0 | 8 | 42 |
-| batch_1001 | 65,885 | 65,885 | 0 | 8 | 43 |
-| batch_1002 | 65,877 | 65,877 | 0 | 8 | 44 |
-| **Total** | **263,535** | **263,535** | **0** | **32** | **170** |
-
-Q06 and Q07 totals count batch-level occurrences. They do not represent
-distinct applications across the snapshots.
-
-Final Silver verification:
-- Rows: 68,885.
-- Columns: 51.
-- Composite keys: 68,885.
-- Missing composite keys: 0.
-- Duplicate composite keys: 0.
-- Processed-batch registry entries: 4.
-- Quality-log entries: 28 (7 rules × 4 batches).
-- Reference dimension rows: 48.
-
-The first batch created the Silver table with 65,887 rows.
-The subsequent MERGE operations inserted 2,998 new keys.
-The resulting table contains 68,885 distinct composite keys.
-
-Trade-offs and limitations:
-
-- The four snapshots are treated as successive observations, not as
-  deletion instructions. A record missing from a later snapshot is
-  therefore not automatically deleted.
-- Q06 and Q07 retain flagged records rather than rejecting them.
-- The quality log and separate table-to-table lineage log are implemented.
-- Four lineage records were backfilled and verified against Delta transaction
-  history. The backfill's `recorded_at` represents the backfill time,
-  not the original Silver processing time.
-- The lineage records identify Bronze version 6 as the source snapshot
-  and Silver versions 0–3 as the corresponding target commits.
-- Automatic lineage creation for a newly processed batch has been
-  implemented in the pipeline but has not yet been verified through
-  a new end-to-end batch execution.
-- The current batch registry records the Bronze table version observed
-  during Silver processing. It does not identify the original commit
-  version at which each source batch was first ingested.
-- The implementation assumes a single writer for the affected tables.
-
-Lineage verification:
-
-| Batch | Source version | Target version | Operation |
-|---|---:|---:|---|
-| batch_999 | 6 | 0 | CREATE |
-| batch_1000 | 6 | 1 | MERGE |
-| batch_1001 | 6 | 2 | MERGE |
-| batch_1002 | 6 | 3 | MERGE |
-
-The target versions were matched against the Silver Delta transaction history.
-- Lineage table: `s3://lakehouse/governance/silver_lineage`.
-- Verified records: 4.
-
-## TD-017 — Gold aggregation and partition-level refresh
-
-**Status: Implemented and validated**
-
-### Decision
-
-Implement the Gold layer using DuckDB SQL for aggregation and delta-rs for writing Delta tables.
-
-Gold is derived from the current Silver table:
-
-- Source: `s3://lakehouse/silver/license_applications`
-- Source records: 68,885
-- Source columns: 51
-
-### Aggregate tables
-
-Create four Gold tables:
-
-| Table | Purpose | Partition |
-|---|---|---|
-| `gold/applications_monthly` | Monthly application counts by application type, renewal indicator and status | `submission_year` |
-| `gold/applications_by_category` | Application counts by business category, license type, application type, renewal indicator and status | `submission_year` |
-| `gold/applications_by_borough` | Application counts by borough, license type, application type, renewal indicator and status | `submission_year` |
-| `gold/processing_time` | Completed application counts and processing-time statistics | `submission_year` |
-
-### Refresh strategy
-
-- Calculate aggregates separately for each submission year.
-- Create each table on its initial write.
-- For an existing table, overwrite only the affected year using a partition predicate.
-- Use schema merging when writing to an existing Gold table.
-
-This avoids replacing unaffected years during a targeted refresh.
-
-### Validation
-
-The four Gold tables were built and validated against Silver.
-
-- Monthly applications: 447 rows.
-- Applications by category: 848 rows.
-- Applications by borough: 374 rows.
-- Processing time: 1,059 rows.
-- Annual totals in the first three aggregate tables reconcile with Silver for 2023–2026.
-- Processing-time aggregates cover 64,406 valid records.
-- Duplicate aggregate keys: 0.
-- Invalid processing-time aggregates: 0.
-
-Final validation result: `GOLD VALIDATION PASSED`.
-
-### Trade-offs and limitations
-
-- The current implementation loads the Silver table into an Arrow table before running DuckDB aggregations. This is suitable for the current dataset but requires memory proportional to the loaded data.
-- The four Gold tables are written independently. There is no single transaction covering all four writes.
-- A failure during a multi-table refresh may leave some Gold tables updated while others remain unchanged.
-- Processing is designed for a single writer.
+**Trade-off:** The zero-retention VACUUM operation is used only in the isolated demonstration and is not suitable as a production retention policy.

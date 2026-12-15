@@ -1,190 +1,153 @@
 ﻿# Project Roadmap
 
-## Phase 0 — Investigation and preparation
-Status: Completed
+This roadmap describes the development path followed to design, implement, and validate the local NYC License Applications Data Lakehouse.
 
-- [x] Select and investigate the dataset.
-- [x] Inspect source schemas and dictionary.
-- [x] Compare historical and recent snapshots.
-- [x] Investigate duplicates and archive overlap.
-- [x] Inspect the development environment.
+The project follows a layered architecture, progressing from source-data investigation to ingestion, transformation, analytics, and governance.
 
-## Phase 1 — Repository foundation
-Status: Completed
+## Phase 1 — Dataset Investigation
 
-- [x] Inspect project directory.
-- [x] Decide repository root and structure.
-- [x] Create initial directories and documentation.
-- [x] Configure .gitignore.
-- [x] Verify Git exclusions.
-- [x] Initialise Git and create initial commit.
+**Status: Completed**
 
+Understand the source data before designing the pipeline.
 
-## Phase 2 — Python environment
-Status: Completed
+- Select the NYC License Applications dataset.
+- Inspect the source structure, schema, and data dictionary.
+- Compare successive snapshots and identify changes.
+- Investigate duplicates, missing values, and data-quality issues.
+- Define the scope and limitations of the dataset.
 
-- [x] Verify required package versions and compatibility.
-- [x] Create project virtual environment.
-- [x] Install pinned dependencies.
-- [x] Verify imports and versions.
-- [x] Document installation.
+**Outcome:** A documented understanding of the source data and the decisions required for reliable processing.
 
-## Phase 3 — Local object storage
+## Phase 2 — Environment and Infrastructure Setup
 
-Status: Completed
+**Status: Completed**
 
-- [x] Configure SeaweedFS using Docker Compose.
-- [x] Configure persistent storage.
-- [x] Verify local S3 connectivity.
-- [x] Verify authenticated Delta Lake write/read operations.
-- [x] Verify persistence after container restart.
+Establish a reproducible local development environment.
 
-## Phase 4 — Bronze
+- Organize the project repository and source-code structure.
+- Configure the Python environment and dependencies.
+- Deploy SeaweedFS as local S3-compatible object storage.
+- Configure persistent storage and Delta Lake connectivity.
+- Verify that the infrastructure supports transactional table operations.
 
-Status: Complete
+**Outcome:** A functional local environment ready to host the Lakehouse.
 
-- [x] Audit the four source batches and verify their schemas.
-- [x] Inspect the official data dictionary and document source-field mappings.
-- [x] Define the 38-column Bronze schema and type conventions.
-- [x] Implement CSV reading and Arrow type conversion.
-- [x] Configure Delta Lake storage access through SeaweedFS.
-- [x] Implement Bronze Delta ingestion, partitioned by `_batch_id`.
-- [x] Prevent accidental re-ingestion of an existing batch ID.
-- [x] Ingest all four real source batches.
-- [x] Verify row counts, schema, partitioning and technical metadata.
-- [x] Verify preservation of duplicate application IDs.
-- [x] Add automated tests for CSV reading and Bronze writing.
-- [x] Demonstrate simulated schema evolution and verify old-batch NULL values.
+## Phase 3 — Bronze: Data Ingestion
 
-The four real source snapshots share the same 38-column schema.
-The schema evolution demonstration used a separate, clearly identified
-simulated batch. It was not presented as a natural change in the source.
+**Status: Completed**
 
-Final Bronze state:
-- 263,537 rows: 263,535 real records and 2 synthetic records.
-- 39 columns.
-- Delta version 6.
+Build the raw-data ingestion layer.
 
-## Phase 5 — Silver
+- Define the initial source schema and type conventions.
+- Implement CSV reading and schema handling.
+- Ingest successive source snapshots as separate batches.
+- Store raw records in partitioned Delta tables.
+- Attach technical metadata for traceability.
+- Demonstrate schema evolution and preserve compatibility with existing records.
 
-**Status: Implemented and verified; finalisation in progress.**
+**Outcome:** A historical collection of ingested source observations stored in the Bronze layer.
 
-- [x] Reconcile source schemas and profile the four batches.
-- [x] Define the composite business key: `application_id` + `business_unique_id`.
-- [x] Generate a SHA-256-based technical identifier.
-- [x] Implement Silver Delta, partitioned by `submission_year`.
-- [x] Implement incremental processing and the processed-batch registry.
-- [x] Implement Delta MERGE on the composite business key.
-- [x] Preserve first-seen metadata and update last-seen metadata.
-- [x] Implement the business-category reference dimension.
-- [x] Implement seven data quality rules.
-- [x] Implement quarantine handling for rejected records.
-- [x] Implement coordinate and date-order flags.
-- [x] Implement derived columns and the quality log.
-- [x] Implement the separate Silver lineage log and verify its four records.
-- [x] Exclude `contact_phone` and synthetic `demo_optional_score` from Silver.
-- [x] Verify all four real batches and the final Silver table.
-- [x] Add and run dedicated automated Silver transformation tests.
-- [x] Finalise the remaining Silver documentation.
-- [x] Commit the final Phase 5 changes.
+## Phase 4 — Silver: Data Cleaning and Transformation
 
-Verified results:
+**Status: Completed**
 
-- 263,535 source observations processed.
-- 68,885 current Silver records and unique composite keys.
-- 0 missing composite keys and 0 duplicate composite keys.
-- 0 quarantined records from the four real batches.
-- 28 quality-log entries.
-- 48 reference-dimension rows.
-- 4 verified lineage records.
+Transform raw observations into reliable, structured application records.
 
-## Phase 6 — Gold
+- Define a composite business key and technical record identifier.
+- Normalize and validate source fields.
+- Implement data-quality rules and quarantine handling.
+- Derive additional analytical attributes.
+- Manage incremental processing and record corrections using MERGE.
+- Maintain reference dimensions, quality logs, and lineage information.
 
-**Status: Implemented and validated.**
+**Outcome:** A validated Silver layer with controlled incremental updates and traceable processing.
 
-- [x] Define four business aggregate tables.
-- [x] Implement Gold transformations using DuckDB SQL.
-- [x] Implement partition-level overwrite using a predicate.
-- [x] Support schema evolution when writing Gold tables.
-- [x] Validate aggregate results against Silver.
-- [x] Verify aggregate-key uniqueness and processing-time consistency.
+## Phase 5 — Gold: Business-Oriented Data Modeling
 
-Gold tables:
+**Status: Completed**
 
-- `gold/applications_monthly`
-- `gold/applications_by_category`
-- `gold/applications_by_borough`
-- `gold/processing_time`
+Prepare the cleaned data for analytical consumption.
 
-Verified results:
+- Identify the main business dimensions and measures.
+- Design aggregate tables for monthly trends, categories, boroughs, and processing time.
+- Implement transformations using DuckDB SQL.
+- Support partition-level updates.
+- Reconcile Gold aggregates with Silver data.
 
-- Monthly applications: 447 rows.
-- Applications by category: 848 rows.
-- Applications by borough: 374 rows.
-- Processing time: 1,059 rows.
-- Annual totals reconcile with Silver for all four years.
-- Processing-time aggregates cover 64,406 valid records.
-- No duplicate aggregate keys or invalid processing-time aggregates.
-- Gold validation passed.
+**Outcome:** A set of validated Gold tables ready for analytical queries.
 
-## Phase 7 — Analysis scenarios
+## Phase 6 — Analytical Scenarios
 
-**Status: Six analytical scenarios completed; two lakehouse-feature scenarios need to be incorporated into the scenario documentation.**
+**Status: Completed**
 
-- [x] Define the four main business questions.
-- [x] Implement and execute six DuckDB SQL analysis scenarios.
-- [x] Export the six scenario results as CSV files.
-- [x] Generate six corresponding visualisations.
-- [x] Document SQL, results, interpretations and limitations for S01–S06.
-- [ ] Add S07: schema evolution and its impact.
-- [ ] Add S08: correction through MERGE and time travel.
-- [ ] Ensure all eight scenarios have documented evidence, interpretation and limitations.
+Use the Gold layer to answer questions about NYC license applications.
 
-Scenarios:
+- Analyze monthly application trends.
+- Compare new applications and renewals.
+- Identify the most common business categories.
+- Examine geographic distribution.
+- Analyze application statuses by license type.
+- Investigate application processing times.
+- Explore schema evolution and record correction through dedicated Lakehouse scenarios.
+- Export query results and generate visualizations.
 
-- S01 — Monthly application trends.
-- S02 — New applications vs renewals.
-- S03 — Top business categories.
-- S04 — Geographic distribution by borough.
-- S05 — Application statuses by license type.
-- S06 — Processing time by business category.
-- S07 — Schema evolution.
-- S08 — Correction using MERGE and time travel.
+**Outcome:** Eight documented scenarios combining business analysis with demonstrations of Lakehouse capabilities.
 
-## Phase 8 — Lakehouse demonstrations
+## Phase 7 — Lakehouse Capabilities and Demonstrations
 
-**Status: Six mandatory demonstration types completed and verified.**
+**Status: Completed**
 
-- [x] Schema evolution using a clearly labelled synthetic batch.
-- [x] Correction through Bronze and Silver MERGE, with audit and time travel.
-- [x] RGPD deletion across Bronze, Silver and Gold, including deletion registry and VACUUM verification.
-- [x] CHECK constraint and atomicity demonstration.
-- [x] Delta transaction-history verification.
-- [x] Compaction and Z-order measurement.
+Verify the transactional and operational capabilities provided by Delta Lake.
 
-All demonstrations use isolated synthetic data and dedicated demonstration paths where applicable. The RGPD demonstration is not a claim of complete GDPR compliance or a production deletion procedure.
+- Schema evolution.
+- Record correction using MERGE, audit information, and time travel.
+- Historical transaction inspection.
+- CHECK constraints and write atomicity.
+- Logical deletion, deletion registry, and VACUUM behavior.
+- File compaction and Z-order optimization.
 
-## Phase 9 — Governance
+Demonstrations use isolated synthetic data where necessary to protect the main business dataset.
 
-**Status: Implemented; final catalogue verification remains.**
+**Outcome:** Verified demonstrations of the required Lakehouse functionalities.
 
-- [x] Implement the Silver quality log.
-- [x] Implement the processed-batch registry.
-- [x] Implement the separate Silver lineage log.
-- [x] Verify the four source-to-target Delta version mappings.
-- [x] Implement the deletion registry in the RGPD demonstration.
-- [x] Implement the automatic table-catalogue generator.
-- [ ] Generate and inspect the final catalogue after all project tables are ready.
+## Phase 8 — Governance and Traceability
 
-## Phase 10 — Deliverables
+**Status: Completed**
 
-**Status: In progress.**
+Provide visibility into the data lifecycle and processing operations.
 
-- [ ] Finalise the README and technical documentation.
-- [ ] Complete the installation guide PDF (4–8 pages).
-- [ ] Prepare the presentation (15–20 slides).
-- [ ] Prepare and record the demonstration video (maximum 5 minutes).
-- [ ] Verify the repository contents and reproducibility instructions.
-- [ ] Publish the project in a private GitHub repository.
-- [ ] Give the professor access to the repository as instructed.
-- [ ] Perform the final submission review.
+- Maintain data-quality results.
+- Track processed ingestion batches.
+- Record source-to-target lineage and Delta versions.
+- Maintain deletion records for the relevant demonstration.
+- Generate a catalogue of existing Delta tables and their metadata.
+
+**Outcome:** A documented governance layer supporting data quality, traceability, and metadata inspection.
+
+## Phase 9 — Final Technical Validation
+
+**Status: Completed**
+
+Verify that the different components work together as an integrated Lakehouse.
+
+- Check ingestion and transformation results.
+- Verify Silver data integrity and uniqueness.
+- Reconcile Gold aggregates with Silver.
+- Review analytical results and their interpretations.
+- Verify the required Lakehouse demonstrations.
+- Inspect governance records and the generated catalogue.
+- Review repository organization and reproducibility instructions.
+
+**Outcome:** A completed and technically validated local Data Lakehouse implementation.
+
+---
+
+## Final Project State
+
+**All development phases have been completed.**
+
+The resulting architecture provides an end-to-end local data pipeline:
+
+`NYC Open Data → Bronze → Silver → Gold → DuckDB Analytics`
+
+SeaweedFS provides local object storage, Delta Lake manages transactional tables, and the governance components provide processing traceability and metadata visibility.

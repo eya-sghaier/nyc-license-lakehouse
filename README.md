@@ -1,94 +1,98 @@
 # Local Data Lakehouse — NYC License Applications
 
-## 1. Project overview
+## 1. Project Overview
 
 This project implements a local Data Lakehouse using open data from the New York City Department of Consumer and Worker Protection (DCWP).
 
-The objective is to build a complete data pipeline covering batch ingestion, transactional storage, data quality, incremental transformations, governance and analytical SQL queries.
+The objective is to build an end-to-end data pipeline covering batch ingestion, transactional storage, data quality, incremental transformations, governance, and analytical SQL queries.
 
-The project uses four successive weekly snapshots of the NYC License Applications dataset. The resulting data is organized into Bronze, Silver and Gold layers, with Delta Lake providing transactional table management and DuckDB supporting analytical queries.
+The project uses four successive weekly snapshots of the NYC License Applications dataset. Data is organized into Bronze, Silver, and Gold layers, with Delta Lake providing transactional table management and DuckDB supporting analytical queries.
+
+The solution runs locally using open-source technologies, without requiring a cloud account or a distributed Spark cluster.
 
 ## 2. Architecture
 
 ```text
 NYC Open Data
-      |
-      v
-Landing Zone
-      |
-      v
+     |
+     v
+Versioned CSV Snapshots
+     |
+     v
+datasets/
+     |
+     v
 Bronze — Raw Delta Tables
-      |
-      v
+     |
+     v
 Silver — Cleaned and Validated Data
-      |
-      v
+     |
+     v
 Gold — Business-Oriented Aggregations
-      |
-      v
+     |
+     v
 DuckDB Analytics
-      |
-      v
+     |
+     v
 CSV Results and Visualizations
 ```
 
 **Main components:**
 
-- **SeaweedFS:** local S3-compatible object storage.
-- **Delta Lake:** transactional tables, schema evolution, MERGE operations, time travel and table history.
-- **Python:** ingestion, transformations, governance and demonstration scripts.
-- **DuckDB:** analytical SQL queries on the Gold layer.
-- **PyArrow:** columnar data representation and schema management.
-- **Docker Compose:** local deployment of SeaweedFS.
+- **SeaweedFS:** Local S3-compatible object storage.
+- **Delta Lake:** Transactional tables, schema evolution, MERGE operations, time travel, and transaction history.
+- **Python:** Ingestion, transformations, governance, and demonstration scripts.
+- **DuckDB:** Analytical SQL queries on the Gold layer.
+- **PyArrow:** Columnar data representation and schema management.
+- **Docker Compose:** Local deployment of SeaweedFS.
 
-The pipeline is designed to run locally without a cloud account or a distributed Spark cluster.
+## 3. Technology Stack
 
-## 3. Technology stack
+| Component | Technology | Version |
+|---|---|---|
+| Programming language | Python | 3.11–3.13 |
+| Object storage | SeaweedFS | 4.48 |
+| Transactional storage | Delta Lake (`deltalake`) | 1.6.6 |
+| Analytical SQL | DuckDB | 2.0.0 |
+| Columnar processing | PyArrow | 26.0.1 |
+| Containerization | Docker and Docker Compose | Local installation |
+| Version control | Git | Local installation |
 
-| Component             | Technology                | Version            |
-| --------------------- | ------------------------- | ------------------ |
-| Programming language  | Python                    | 3.11–3.13          |
-| Object storage        | SeaweedFS                 | 4.48               |
-| Transactional storage | Delta Lake (`deltalake`)  | 1.6.6              |
-| Analytical SQL        | DuckDB                    | 2.0.0              |
-| Columnar processing   | PyArrow                   | 26.0.1             |
-| Containerization      | Docker and Docker Compose | Local installation |
-| Version control       | Git                       | Local installation |
+Implementation and validation were performed using Python 3.12.7.
 
-The implementation and validation were performed using Python 3.12.7.
+## 4. Data Pipeline
 
-## 4. Data pipeline
+### 4.1 Bronze Layer
 
-### 4.1 Bronze layer
+The Bronze layer stores ingested source records in Delta format.
 
-The Bronze layer stores the ingested source records in Delta format.
+Implemented features:
 
 - Four real weekly snapshots ingested.
 - 263,535 records from the original source files.
-- 38 columns after the initial ingestion.
+- 38 columns after initial ingestion.
 - Partitioning by `_batch_id`.
-- Technical metadata: `_source_file`, `_ingested_at` and `_batch_id`.
-- Schema evolution demonstrated by adding one synthetic column and two synthetic records.
+- Technical metadata: `_source_file`, `_ingested_at`, and `_batch_id`.
+- Schema evolution demonstrated by adding a synthetic column and two synthetic records.
 
-**Current Bronze state after the schema evolution demonstration:**
+**Verified Bronze state after the schema evolution demonstration:**
 
-| Property                        |   Value |
-| ------------------------------- | ------: |
-| Delta version                   |       6 |
-| Total records                   | 263,537 |
-| Columns                         |      39 |
-| Real source records             | 263,535 |
-| Synthetic demonstration records |       2 |
+| Property | Value |
+|---|---:|
+| Delta version | 6 |
+| Total records | 263,537 |
+| Columns | 39 |
+| Real source records | 263,535 |
+| Synthetic demonstration records | 2 |
 
-The two synthetic records are used exclusively to demonstrate schema evolution. They are not included in the production Silver or Gold business data.
+The two synthetic records are exclusively for demonstrating schema evolution. They are excluded from normal Silver processing and business analysis.
 
-See:
-
+Documentation:
 - `docs/data/bronze_schema.md`
 - `docs/demonstrations/schema_evolution.md`
 - `datasets/SOURCES.md`
 
-### 4.2 Silver layer
+### 4.2 Silver Layer
 
 The Silver layer contains cleaned and validated application records.
 
@@ -99,51 +103,58 @@ Implemented features:
 - Seven data quality rules.
 - Derived columns and normalized business fields.
 - Business category reference dimension.
+- Quarantine handling for rejected records.
 - Quality log.
 - Processed-batch registry.
 - Bronze-to-Silver lineage log.
-- Quarantine handling for rejected records.
 
-**Current verified state:**
+**Verified Silver state:**
 
-| Property                 |  Value |
-| ------------------------ | -----: |
-| Delta version            |      3 |
-| Records                  | 68,885 |
-| Columns                  |     51 |
-| Business categories      |     48 |
-| Processed source batches |      4 |
-| Quality log entries      |     28 |
-| Lineage records          |      4 |
-| Rejected records         |      0 |
+| Property | Value |
+|---|---:|
+| Delta version | 3 |
+| Records | 68,885 |
+| Columns | 51 |
+| Business categories | 48 |
+| Processed source batches | 4 |
+| Quality log entries | 28 |
+| Lineage records | 4 |
+| Rejected records | 0 |
 
-No records were rejected in the four real batches, so no quarantine Delta table was created.
+The quality rules Q01–Q05 reject invalid records, while Q06–Q07 flag records requiring attention without rejecting them.
 
-See:
+No records were rejected in the four real batches. Consequently, no quarantine Delta table was created.
 
+Documentation:
 - `docs/decisions/silver_quality_rules.md`
 - `docs/data/bronze_schema.md`
+- `docs/governance.md`
 
-### 4.3 Gold layer
+### 4.3 Gold Layer
 
-The Gold layer contains business-oriented aggregate tables. It is the only layer used for the project's analytical SQL scenarios.
+The Gold layer contains business-oriented aggregate tables used by the analytical scenarios.
 
 Four Delta tables have been implemented:
 
-| Table                      | Records | Delta version |
-| -------------------------- | ------: | ------------: |
-| `applications_monthly`     |     447 |             8 |
-| `applications_by_category` |     848 |             7 |
-| `applications_by_borough`  |     374 |             7 |
-| `processing_time`          |   1,059 |             3 |
+| Table | Aggregate records |
+|---|---:|
+| `applications_monthly` | 447 |
+| `applications_by_category` | 848 |
+| `applications_by_borough` | 374 |
+| `processing_time` | 1,059 |
 
 Gold transformations use partition-level overwrites based on `submission_year`.
 
-The four tables were validated against Silver. Application totals match by year, aggregate keys are unique, and processing-time aggregates contain only valid completed records.
+Validation against Silver confirmed:
+
+- Monthly, category, and borough aggregates reconcile with Silver application totals by year.
+- Aggregate keys are unique.
+- Processing-time aggregates contain only valid completed records.
+- The processing-time source records reconcile with the valid Silver processing records.
 
 ### 4.4 Analytics
 
-DuckDB is used to query the Gold tables and generate CSV results and visualizations.
+DuckDB is used to query Gold tables and generate CSV results and visualizations.
 
 Eight scenarios cover the following topics:
 
@@ -158,9 +169,11 @@ Eight scenarios cover the following topics:
 
 The first six scenarios address business questions. The final two demonstrate Lakehouse functionality.
 
+The six business-analysis scenarios are executed through `scripts/run_analysis.py`. Schema evolution and correction using MERGE are demonstrated separately.
+
 Generated analytical results are stored locally under `outputs/analysis/` and `outputs/visualizations/`.
 
-## 5. Governance and Lakehouse demonstrations
+## 5. Governance and Lakehouse Demonstrations
 
 ### 5.1 Governance
 
@@ -168,53 +181,71 @@ The implementation includes:
 
 - A quality log recording the results of the seven Silver quality rules.
 - A processed-batch registry to prevent reprocessing.
-- A lineage log recording Bronze and Silver Delta versions.
-- An automatically generated Delta table catalogue.
+- A lineage log recording source and target Delta versions.
+- A generated Delta table catalogue containing metadata for the configured table inventory.
 
-The catalogue was generated and read back successfully. It currently contains metadata for 10 existing Delta tables, including their layer, path, Delta version, row count and column count.
+The catalogue was generated and read back successfully. It contains metadata for 10 existing Delta tables, including their layer, path, Delta version, row count, and column count.
 
 The quarantine table is not included because no rejected records were produced.
 
-### 5.2 Lakehouse demonstrations
+See `docs/governance.md`.
+
+### 5.2 Lakehouse Demonstrations
 
 The following demonstrations have been executed and validated:
 
-| Demonstration                  | Verified functionality                                                           |
-| ------------------------------ | -------------------------------------------------------------------------------- |
-| Schema evolution               | Adding a new column while preserving existing records                            |
-| Correction using MERGE         | Updating a record and retaining its previous version                             |
-| Transaction history            | Inspecting Delta WRITE and MERGE operations                                      |
-| CHECK constraint and atomicity | Rejecting invalid data without partially committing the write                    |
-| RGPD deletion                  | Deleting a synthetic subject across Bronze, Silver and Gold, then testing VACUUM |
-| Optimization                   | Compacting files and applying Z-order while preserving records                   |
+| Demonstration | Verified functionality |
+|---|---|
+| Schema evolution | Adding a new column while preserving existing records |
+| Correction using MERGE | Updating a record while retaining its previous version |
+| Transaction history | Inspecting Delta WRITE and MERGE operations |
+| CHECK constraint and atomicity | Rejecting invalid data without partially committing the write |
+| RGPD deletion | Deleting a synthetic subject across Bronze, Silver, and Gold, then testing VACUUM |
+| Optimization | Compacting files and applying Z-order while preserving records |
 
-These demonstrations use isolated or synthetic data where appropriate, so they do not contaminate the production business tables.
+These demonstrations use isolated or synthetic data where appropriate, avoiding contamination of the production business tables.
 
-See the corresponding scripts under `scripts/` and the detailed demonstration documentation as it is added under `docs/demonstrations/`.
+The RGPD demonstration validates deletion and historical file removal within isolated Delta tables. It does not establish full GDPR compliance across backups, external copies, or other storage systems.
 
-## 6. Repository structure
+The optimization demonstration measures file-count reduction and record preservation; it does not claim a measured query-speed improvement.
+
+Detailed documentation and scripts are available under:
+- `docs/demonstrations/`
+- `scripts/`
+
+## 6. Repository Structure
 
 ```text
-Project/
+nyc-license-lakehouse/
 ├── datasets/
-│   ├── SOURCES.md
-│   └── source investigation scripts
-├── data/
-│   ├── landing/
-│   └── quarantine/
+│   └── SOURCES.md
 ├── docs/
-│   ├── CONTRIBUTIONS.md
-│   ├── architecture.md
+│   ├── analysis/
+│   │   └── scenarios.md
 │   ├── data/
+│   │   └── bronze_schema.md
 │   ├── decisions/
-│   ├── analysis/
+│   │   └── silver_quality_rules.md
 │   ├── demonstrations/
-│   ├── governance/
-│   └── deliverables/
-├── outputs/
-│   ├── analysis/
-│   └── visualizations/
+│   │   ├── check_constraint_atomicity.md
+│   │   ├── correction_merge.md
+│   │   ├── optimization.md
+│   │   ├── rgpd_deletion.md
+│   │   ├── schema_evolution.md
+│   │   └── transaction_history.md
+│   ├── CONTRIBUTIONS.md
+│   ├── governance.md
+│   └── INSTALLATION.md
 ├── scripts/
+│   ├── build_gold.py
+│   ├── demo_check_atomicity.py
+│   ├── demo_correction_merge.py
+│   ├── demo_optimization.py
+│   ├── demo_rgpd_deletion.py
+│   ├── generate_catalog.py
+│   ├── plot_analysis.py
+│   ├── run_analysis.py
+│   └── validate_gold.py
 ├── src/
 │   └── lakehouse/
 │       ├── analytics/
@@ -232,18 +263,20 @@ Project/
 └── TECHNICAL_DECISIONS.md
 ```
 
-Runtime data, credentials and raw source datasets are excluded from Git.
+Runtime data, credentials, raw source datasets, and generated outputs are excluded from Git.
 
-## 7. Getting started
+## 7. Getting Started
+
+For the complete installation procedure, see [`docs/INSTALLATION.md`](docs/INSTALLATION.md).
 
 ### 7.1 Prerequisites
 
-Install the following:
+Install:
 
-- Python 3.11, 3.12 or 3.13.
+- Python 3.11, 3.12, or 3.13.
 - Git.
-- Docker Desktop on Windows, or Docker Engine and Docker Compose on Linux.
-- Docker Compose on macOS through Docker Desktop.
+- Docker Desktop on Windows or macOS.
+- Docker Engine and Docker Compose on Linux.
 
 Check the installations:
 
@@ -256,18 +289,16 @@ docker compose version
 
 On some Linux and macOS installations, use `python3` instead of `python`.
 
-### 7.2 Clone the repository
+### 7.2 Clone the Repository
 
 ```bash
 git clone https://github.com/eya-sghaier/nyc-license-lakehouse.git
 cd nyc-license-lakehouse
 ```
 
-Replace the placeholders with the repository URL and folder name.
-
 If the project is already available locally, open a terminal in its root directory instead.
 
-### 7.3 Create and activate the Python environment
+### 7.3 Create and Activate the Python Environment
 
 **Windows — PowerShell**
 
@@ -276,7 +307,7 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 ```
 
-If PowerShell prevents script activation, run the following command in the current terminal:
+If PowerShell prevents script activation:
 
 ```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
@@ -291,32 +322,32 @@ python3.12 -m venv .venv
 source .venv/bin/activate
 ```
 
-Verify the active Python version:
+Verify:
 
 ```bash
 python --version
 ```
 
-### 7.4 Install dependencies
+### 7.4 Install Dependencies
 
-With the virtual environment activated, run:
+With the virtual environment activated:
 
 ```bash
 python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
 ```
 
-The pinned dependencies are also listed in `requirements.txt`.
+Pinned dependencies are listed in `requirements.txt`.
 
-For an installation directly from the pinned requirements file:
+Alternatively:
 
 ```bash
 python -m pip install -r requirements.txt
 ```
 
-### 7.5 Configure object storage
+### 7.5 Configure Object Storage
 
-Create the local environment file from the example.
+Create the local environment file.
 
 **Windows — PowerShell**
 
@@ -332,13 +363,13 @@ cp .env.example .env
 
 Review `.env` and configure the local SeaweedFS credentials and endpoint.
 
-The default local configuration uses:
+Default configuration:
 
-| Setting     | Value                         |
-| ----------- | ----------------------------- |
-| S3 endpoint | `http://localhost:8333`       |
-| Bucket      | `lakehouse`                   |
-| Region      | `us-east-1`                   |
+| Setting | Value |
+|---|---|
+| S3 endpoint | `http://localhost:8333` |
+| Bucket | `lakehouse` |
+| Region | `us-east-1` |
 | HTTP access | Enabled for local development |
 
 Do not commit `.env` or share its credentials.
@@ -349,19 +380,19 @@ Start SeaweedFS:
 docker compose up -d
 ```
 
-Check the container status:
+Check the container:
 
 ```bash
 docker compose ps
 ```
 
-The local object storage must be running before executing the ingestion and transformation scripts.
+SeaweedFS must be running before executing ingestion and transformation scripts.
 
-### 7.6 Prepare the source datasets
+### 7.6 Prepare the Source Datasets
 
 Download the four versioned CSV snapshots listed in `datasets/SOURCES.md`.
 
-Place the files directly in the `datasets/` directory:
+Place them directly in `datasets/`:
 
 ```text
 datasets/
@@ -373,11 +404,11 @@ datasets/
 
 The source files are not included in Git.
 
-Check `datasets/SOURCES.md` for the source references, expected row counts and SHA-256 hashes.
+Check `datasets/SOURCES.md` for source references, expected row counts, and SHA-256 hashes.
 
-### 7.7 Run Bronze ingestion
+### 7.7 Run Bronze Ingestion
 
-From the repository root, with the virtual environment activated, run:
+From the repository root:
 
 ```bash
 python -c "from pathlib import Path; from lakehouse.ingestion.bronze_writer import write_bronze_batch; batches = [('ptev-4hud_version_999.csv', 'batch_999'), ('ptev-4hud_version_1000.csv', 'batch_1000'), ('ptev-4hud_version_1001.csv', 'batch_1001'), ('ptev-4hud_version_1002.csv', 'batch_1002')]; [print(write_bronze_batch(Path('datasets') / filename, batch_id)) for filename, batch_id in batches]"
@@ -393,11 +424,11 @@ s3://lakehouse/bronze/license_applications
 
 Partition column: `_batch_id`.
 
-**Important:** the schema evolution demonstration is a separate, one-time operation. It appends synthetic data to Bronze and must not be rerun against an already modified table.
+**Important:** The schema evolution demonstration is a separate, one-time operation. It appends synthetic data to Bronze and must not be rerun against an already modified table.
 
-See `docs/demonstrations/schema_evolution.md` before executing it.
+See `docs/demonstrations/schema_evolution.md` for details.
 
-### 7.8 Run Silver transformations
+### 7.8 Run Silver Transformations
 
 After Bronze ingestion:
 
@@ -412,7 +443,7 @@ The pipeline:
 3. Writes accepted records to Silver.
 4. Sends rejected records to quarantine when applicable.
 5. Updates the business category dimension.
-6. Records quality results, processed batches and lineage information.
+6. Records quality results, processed batches, and lineage information.
 
 Already processed batches are skipped using the processed-batch registry.
 
@@ -422,37 +453,37 @@ Silver Delta table:
 s3://lakehouse/silver/license_applications
 ```
 
-### 7.9 Build and validate Gold
+### 7.9 Build and Validate Gold
 
-After Silver processing, build the Gold tables:
+Build the Gold tables:
 
 ```bash
 python scripts/build_gold.py
 ```
 
-Validate the resulting aggregates against Silver:
+Validate the aggregates against Silver:
 
 ```bash
 python scripts/validate_gold.py
 ```
 
-A successful validation checks yearly record totals, aggregate key uniqueness and processing-time records.
+Validation checks yearly record totals, aggregate key uniqueness, and processing-time records.
 
-### 7.10 Run analytical scenarios
+### 7.10 Run Analytical Scenarios
 
-Execute the six business analysis scenarios:
+Execute the six business-analysis scenarios:
 
 ```bash
 python scripts/run_analysis.py
 ```
 
-Generate the visualizations:
+Generate visualizations:
 
 ```bash
 python scripts/plot_analysis.py
 ```
 
-The generated files are stored in:
+Generated files are stored locally:
 
 ```text
 outputs/
@@ -460,9 +491,9 @@ outputs/
 └── visualizations/
 ```
 
-The two Lakehouse feature scenarios—schema evolution and correction using MERGE—are demonstrated separately through their scripts under `scripts/`.
+The Lakehouse feature demonstrations are executed separately through their respective scripts under `scripts/`.
 
-### 7.11 Generate the table catalogue
+### 7.11 Generate the Table Catalogue
 
 After the pipeline tables have been created:
 
@@ -470,7 +501,7 @@ After the pipeline tables have been created:
 python scripts/generate_catalog.py
 ```
 
-The script discovers existing Delta tables and writes their metadata to:
+The script reads metadata for the configured existing Delta tables and writes the catalogue to:
 
 ```text
 s3://lakehouse/governance/table_catalog
@@ -478,26 +509,27 @@ s3://lakehouse/governance/table_catalog
 
 It does not create an empty quarantine table when no rejected records exist.
 
-## 8. Data source
+## 8. Data Source
 
 **NYC Open Data — License Applications**
 
-Dataset ID: `ptev-4hud`
-
-Source:
-
-[https://data.cityofnewyork.us/Business/License-Applications/ptev-4hud](https://data.cityofnewyork.us/Business/License-Applications/ptev-4hud)
+- Dataset ID: `ptev-4hud`
+- Publisher: New York City Department of Consumer and Worker Protection (DCWP)
+- Source: [NYC License Applications](https://data.cityofnewyork.us/Business/License-Applications/ptev-4hud)
 
 The project uses four successive weekly snapshots:
 
-- Version 999 — 13 November 2026.
-- Version 1000 — 20 November 2026.
-- Version 1001 — 27 November 2026.
-- Version 1002 — 4 December 2026.
+| Version | Snapshot date | Records |
+|---|---|---:|
+| 999 | 13 November 2026 | 65,887 |
+| 1000 | 20 November 2026 | 65,886 |
+| 1001 | 27 November 2026 | 65,885 |
+| 1002 | 4 December 2026 | 65,877 |
+| **Total** | | **263,535** |
 
-See `datasets/SOURCES.md` for the source references, local artifact inventory, row counts and SHA-256 hashes.
+See `datasets/SOURCES.md` for source references, local artifact inventory, row counts, and SHA-256 hashes.
 
-### Data interpretation limitations
+### Data Interpretation Limitations
 
 The source files are weekly snapshots, not a history of individual application events.
 
@@ -512,66 +544,27 @@ Consequently:
 
 These limitations are considered when interpreting the analytical results.
 
-## 9. Documentation
+## 9. Project Documentation
 
-The following documents describe the implementation and its decisions.
+| Document | Purpose |
+|---|---|
+| `README.md` | Project overview and execution instructions |
+| `docs/INSTALLATION.md` | Installation and setup guide |
+| `datasets/SOURCES.md` | Source dataset inventory and integrity information |
+| `docs/CONTRIBUTIONS.md` | Team contributions |
+| `docs/data/bronze_schema.md` | Bronze schema and technical metadata |
+| `docs/decisions/silver_quality_rules.md` | Silver quality rules and handling decisions |
+| `docs/analysis/scenarios.md` | Business analysis scenarios |
+| `docs/governance.md` | Quality logs, lineage, and catalogue |
+| `docs/demonstrations/` | Detailed documentation for the six Lakehouse demonstrations |
+| `TECHNICAL_DECISIONS.md` | Architecture and implementation decisions |
+| `PROGRESS.md` | Implementation progress |
+| `ROADMAP.md` | Project phases and organization |
 
-| Document                                  | Purpose                                            |
-| ----------------------------------------- | -------------------------------------------------- |
-| `README.md`                               | Project overview and execution instructions        |
-| `datasets/SOURCES.md`                     | Source dataset inventory and integrity information |
-| `docs/CONTRIBUTIONS.md`                   | Team contributions                                 |
-| `docs/data/bronze_schema.md`              | Bronze schema and technical metadata               |
-| `docs/decisions/silver_quality_rules.md`  | Silver quality rules and handling decisions        |
-| `docs/demonstrations/schema_evolution.md` | Schema evolution demonstration                     |
-| `TECHNICAL_DECISIONS.md`                  | Architecture and implementation decisions          |
-| `PROGRESS.md`                             | Implementation progress                            |
-| `ROADMAP.md`                              | Project phases and remaining work                  |
+## 10. Academic Context
 
-Additional documentation to be completed:
-
-- `docs/architecture.md` — detailed architecture and data flow.
-- `docs/analysis/scenarios.md` — eight scenarios, SQL queries, results, interpretations and limitations.
-- `docs/demonstrations/correction_merge.md` — correction, MERGE, audit and time travel.
-- `docs/demonstrations/transaction_history.md` — Delta transaction history.
-- `docs/demonstrations/check_atomicity.md` — CHECK constraint and atomicity.
-- `docs/demonstrations/rgpd_deletion.md` — deletion registry, logical deletion and VACUUM.
-- `docs/demonstrations/optimization.md` — file compaction and Z-order.
-- `docs/governance/README.md` — quality logs, lineage and table catalogue.
-- `docs/installation.md` — detailed installation guide for the final deliverables.
-
-## 10. Project status
-
-| Component                                    | Status                                                    |
-| -------------------------------------------- | --------------------------------------------------------- |
-| Repository foundation and Python environment | Complete                                                  |
-| SeaweedFS object storage                     | Implemented and verified                                  |
-| Bronze ingestion                             | Implemented and verified                                  |
-| Schema evolution                             | Demonstrated and verified                                 |
-| Silver transformations                       | Implemented and verified                                  |
-| Silver quality rules                         | Implemented and verified                                  |
-| Quarantine handling                          | Implemented; no rejected records in the four real batches |
-| Processed-batch registry                     | Implemented and verified                                  |
-| Silver lineage log                           | Implemented; four records verified                        |
-| Gold transformations                         | Implemented and validated                                 |
-| Six business analysis scenarios              | Executed                                                  |
-| Analysis visualizations                      | Generated                                                 |
-| Correction using MERGE and time travel       | Demonstrated and verified                                 |
-| Delta transaction history                    | Inspected and verified                                    |
-| CHECK constraint and atomicity               | Demonstrated and verified                                 |
-| RGPD deletion and VACUUM                     | Demonstrated and verified                                 |
-| Compaction and Z-order                       | Demonstrated and verified                                 |
-| Automatic table catalogue                    | Generated and read-back verified                          |
-| Detailed scenario documentation              | To be completed                                           |
-| Detailed demonstration documentation         | To be completed                                           |
-| Installation guide                           | To be completed                                           |
-| Final presentation                           | To be completed                                           |
-| Demonstration video                          | To be completed                                           |
-
-## 11. Academic context
-
-**Data Engineering — I3**
-
-University of Sfax
-
+**Data Engineering — I3**  
+University of Sfax  
 Academic year 2026–2027
+
+**Project team:** Eya Sghaier and Mohamed Yassine Rekik

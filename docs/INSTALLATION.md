@@ -1,29 +1,45 @@
 # Installation and Reproduction Guide
 
-**NYC License Applications â€” Local Data Lakehouse**
+**NYC License Applications — Local Data Lakehouse**  
+**I3 Data Engineering · Eya Sghaier & Mohamed Yassine Rekik**
+
+**GitHub repository:** https://github.com/eya-sghaier/nyc-license-lakehouse
+
+---
 
 ## 1. Project overview
 
-We built a local Data Lakehouse using four historical weekly snapshots of the NYC Department of Consumer and Worker Protection (DCWP) License Applications dataset.
+This project implements a local Data Lakehouse using historical weekly snapshots of the New York City Department of Consumer and Worker Protection (DCWP) License Applications dataset.
 
-Our pipeline is organized into three layers:
+The pipeline follows the medallion architecture:
 
-- **Bronze:** stores the ingested source records in Delta Lake.
-- **Silver:** applies data-quality rules, deduplication, transformations and incremental updates.
-- **Gold:** contains business-oriented aggregates used for analytical SQL queries.
+- **Bronze:** stores ingested source records in Delta Lake, together with technical ingestion metadata.
+- **Silver:** applies data-quality rules, deduplication, transformations and incremental reconciliation.
+- **Gold:** contains business-oriented aggregate tables used for analytical SQL queries.
 
-We use SeaweedFS as local S3-compatible object storage, Delta Lake for transactional table management and DuckDB for analytical queries.
+The project uses the following technologies:
 
-The project runs locally. It does not require a cloud account or a distributed Spark cluster.
+| Technology | Role |
+|---|---|
+| SeaweedFS | Local S3-compatible object storage |
+| Delta Lake (`deltalake` / delta-rs) | Transactional table storage, versioning and table operations |
+| DuckDB | SQL transformations and analytical queries |
+| Apache Arrow / PyArrow | Columnar data exchange |
+| Python | Pipeline orchestration |
+| Docker Compose | Local storage deployment |
+
+Everything runs locally. No cloud account, Java installation or distributed Spark cluster is required.
 
 ## 2. Prerequisites
 
-We recommend the following environment, which matches our tested development setup.
+### 2.1 Software requirements
 
-| Component | Version / requirement |
+The following versions were used during development and testing.
+
+| Component | Version |
 |---|---|
-| Operating system | Windows, Linux or macOS |
-| Python | 3.11â€“3.13 |
+| Operating system | Windows 10/11, Linux or macOS |
+| Python | 3.11–3.13 |
 | Python used during development | 3.12.7 |
 | Docker | 28.0.4 |
 | Docker Compose | v2.34.0 |
@@ -31,27 +47,37 @@ We recommend the following environment, which matches our tested development set
 | SeaweedFS | 4.48 |
 | Delta Lake (`deltalake`) | 1.6.6 |
 | DuckDB | 2.0.0 |
-| PyArrow | 26.0.1 |
-| python-dotenv | 1.2.4 |
-| pytz | 2026.6 |
-| matplotlib | 3.11.2 |
-| pytest (development) | 9.2.0 |
+| Apache Arrow (`pyarrow`) | 26.0.1 |
+
+Python dependencies are defined by the project configuration and `requirements.txt`. Install them from the repository rather than installing individual libraries manually.
 
 Docker Desktop is suitable for Windows and macOS. On Linux, Docker Engine and the Docker Compose plugin can be used.
 
-We recommend at least 8 GB of RAM, in accordance with the project constraints. Available disk space must accommodate the source CSV files, Docker image and persistent Delta data.
+### 2.2 Hardware requirements
 
-Check the installed tools:
+The project is designed to run on a laptop with approximately **8 GB of RAM**.
 
-**Windows PowerShell**
+Allow sufficient free disk space for:
+
+- The four historical CSV snapshots.
+- The SeaweedFS Docker image.
+- Persistent object-storage data.
+- Delta table files and transaction logs.
+- Generated analysis outputs.
+
+### 2.3 Verify the installed tools
+
+**Windows — PowerShell**
+
 ```powershell
-python --version
+py --version
 docker --version
 docker compose version
 git --version
 ```
 
 **Linux / macOS**
+
 ```bash
 python3 --version
 docker --version
@@ -59,227 +85,309 @@ docker compose version
 git --version
 ```
 
-## 3. Obtain the project and source data
+Make sure Docker is running before proceeding.
 
-### 3.1 Obtain the repository
+## 3. Obtain the repository and source data
 
-After cloning or extracting the project, open a terminal at its root directory.
+### 3.1 Clone the repository
 
-The root directory must contain:
-
-```text
-compose.yaml
-pyproject.toml
-requirements.txt
-.env.example
-scripts/
-src/
-datasets/
-```
-
-If using Git:
+Clone the public repository:
 
 ```bash
 git clone https://github.com/eya-sghaier/nyc-license-lakehouse.git
 cd nyc-license-lakehouse
 ```
 
-The repository URL will be provided with the project submission.
+Run all subsequent commands from the repository root.
 
-### 3.2 Prepare the source snapshots
+### 3.2 Obtain the historical source snapshots
 
-Our initial pipeline uses four preserved historical CSV snapshots:
+The source CSV files are not committed to Git. They must be downloaded separately.
 
-| File | Source version date | Rows |
-|---|---|---:|
-| `ptev-4hud_version_999.csv` | 13 Nov 2026 | 65,887 |
-| `ptev-4hud_version_1000.csv` | 20 Nov 2026 | 65,886 |
-| `ptev-4hud_version_1001.csv` | 27 Nov 2026 | 65,885 |
-| `ptev-4hud_version_1002.csv` | 4 Dec 2026 | 65,877 |
+**Dataset:** [NYC DCWP License Applications](https://data.cityofnewyork.us/Business/License-Applications/ptev-4hud)
 
-Place all four files directly inside:
+The baseline pipeline uses four historical weekly snapshots:
+
+| Batch ID | Filename | Snapshot date | Source rows |
+|---|---|---|---:|
+| `batch_999` | `ptev-4hud_version_999.csv` | 13 Nov 2026 | 65,887 |
+| `batch_1000` | `ptev-4hud_version_1000.csv` | 20 Nov 2026 | 65,886 |
+| `batch_1001` | `ptev-4hud_version_1001.csv` | 27 Nov 2026 | 65,885 |
+| `batch_1002` | `ptev-4hud_version_1002.csv` | 4 Dec 2026 | 65,877 |
+| **Total** | **4 snapshots** | | **263,535** |
+
+To obtain the historical exports:
+
+1. Open the NYC Open Data dataset page.
+2. Locate the **Data Changelog** section.
+3. Find the entries dated 13 November, 20 November, 27 November and 4 December 2026.
+4. Select each corresponding historical entry and choose **Export Archive**.
+5. Wait until the archive is ready, then download the CSV file.
+6. Place the four CSV files directly inside the repository's `datasets/` directory.
+
+The expected structure is:
 
 ```text
-datasets/
+nyc-license-lakehouse/
+└── datasets/
+    ├── ptev-4hud_version_999.csv
+    ├── ptev-4hud_version_1000.csv
+    ├── ptev-4hud_version_1001.csv
+    └── ptev-4hud_version_1002.csv
 ```
 
-The expected paths are:
+Do not rename the files. Their filenames are used by the ingestion procedure.
 
-```text
-datasets/ptev-4hud_version_999.csv
-datasets/ptev-4hud_version_1000.csv
-datasets/ptev-4hud_version_1001.csv
-datasets/ptev-4hud_version_1002.csv
-```
+**Important:** downloading the current dataset export does not reproduce the historical snapshots used in this project. The four point-in-time exports must be obtained separately.
 
-The original CSV files are not committed to the Git repository.
+### 3.3 Verify the downloaded files
 
-**Important source limitation:** the current NYC OpenData export endpoint returns the dataset as it exists at download time. It does not reproduce the historical versions used in our project. The exact revision-specific download URLs were not retained. Therefore, the four preserved files must be obtained separately; a fresh current export is not an equivalent replacement.
+The expected file sizes, row counts and SHA-256 checksums are documented in:
 
-Dataset source:
+`datasets/SOURCES.md`
 
-https://data.cityofnewyork.us/Business/License-Applications/ptev-4hud
+Run the project's verification script from the repository root.
 
-For the expected file sizes, row counts and SHA-256 hashes, consult `datasets/SOURCES.md`.
+**Windows — PowerShell**
 
-Verify the files before ingestion.
-
-**Windows PowerShell**
 ```powershell
-Get-FileHash .\datasets\ptev-4hud_version_999.csv -Algorithm SHA256
-Get-FileHash .\datasets\ptev-4hud_version_1000.csv -Algorithm SHA256
-Get-FileHash .\datasets\ptev-4hud_version_1001.csv -Algorithm SHA256
-Get-FileHash .\datasets\ptev-4hud_version_1002.csv -Algorithm SHA256
+py -3.12 datasets\verify_sources.py
 ```
 
 **Linux / macOS**
+
 ```bash
-sha256sum datasets/ptev-4hud_version_999.csv
-sha256sum datasets/ptev-4hud_version_1000.csv
-sha256sum datasets/ptev-4hud_version_1001.csv
-sha256sum datasets/ptev-4hud_version_1002.csv
+python3.12 datasets/verify_sources.py
 ```
 
-Compare the resulting hashes with `datasets/SOURCES.md`.
+The script checks the file sizes, CSV data-row counts and SHA-256 hashes against the recorded source inventory.
 
-### 3.3 Data directories
+A successful verification confirms that the local files match the expected snapshots. Do not silently replace a historical snapshot with a current export if verification fails.
 
-The repository contains:
+### 3.4 Data directories
 
-- `datasets/`: source snapshots and source-investigation material.
-- `data/landing/`: an existing but currently empty landing directory.
-- `data/quarantine/`: a local directory reserved for quarantine-related files.
+The main project directories are:
 
-The current Bronze ingestion command reads the CSV snapshots directly from `datasets/`. It does not require copying them into `data/landing/`.
+| Directory | Purpose |
+|---|---|
+| `datasets/` | Historical source CSV files and source inventory |
+| `data/` | Local project data and demonstration-related files |
+| `outputs/` | Analysis results and generated visualizations |
+| `scripts/` | Pipeline execution and demonstration scripts |
+| `src/lakehouse/` | Python implementation |
+| `tests/` | Automated tests |
+| `docs/` | Project documentation |
+
+The Bronze ingestion procedure reads the historical CSV snapshots directly from `datasets/`. Copying them into another directory is not required.
 
 ## 4. Configure Python and install dependencies
 
-Run the following commands from the project root.
+All Python commands must be executed from the repository root.
 
-### Windows PowerShell
+### 4.1 Create a virtual environment
 
-Create and activate a virtual environment:
+**Windows — PowerShell**
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
+py -3.12 -m venv .venv
+.venv\Scripts\Activate.ps1
 ```
 
 If PowerShell blocks script activation, allow it for the current terminal session:
 
 ```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.\.venv\Scripts\Activate.ps1
+.venv\Scripts\Activate.ps1
 ```
 
-Upgrade pip and install the project with its development dependency:
-
-```powershell
-python -m pip install --upgrade pip
-python -m pip install -e ".[dev]"
-```
-
-### Linux / macOS
+**Linux / macOS**
 
 ```bash
-python3 -m venv .venv
+python3.12 -m venv .venv
 source .venv/bin/activate
+```
+
+### 4.2 Install dependencies
+
+With the virtual environment activated:
+
+```bash
 python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
 ```
 
-The project configuration reads its required dependencies from `requirements.txt`. The optional `dev` dependency installs pytest.
+The editable installation uses the dependencies defined by the project configuration. The `dev` extra includes the development dependencies, including pytest.
 
-Verify the installation:
+If only the runtime dependencies are needed, install them with:
 
 ```bash
-python -m pip show deltalake duckdb pyarrow python-dotenv pytz matplotlib pytest
+python -m pip install -r requirements.txt
 ```
+
+### 4.3 Verify the installation
+
+```bash
+python --version
+python -m pip check
+python -m pip show deltalake duckdb pyarrow
+```
+
+The main libraries should report:
+
+| Library | Expected version |
+|---|---|
+| `deltalake` | 1.6.6 |
+| `duckdb` | 2.0.0 |
+| `pyarrow` | 26.0.1 |
 
 ## 5. Configure and start SeaweedFS
 
-We use Docker Compose to start SeaweedFS 4.48 with persistent storage.
+SeaweedFS provides the local S3-compatible object-storage service used by the Delta tables.
 
 ### 5.1 Create the environment file
 
-Copy the example configuration.
+Copy the supplied environment template.
 
-**Windows PowerShell**
+**Windows — PowerShell**
+
 ```powershell
 Copy-Item .env.example .env
 ```
 
 **Linux / macOS**
+
 ```bash
 cp .env.example .env
 ```
 
-The example configuration is:
+The `.env.example` file contains the local storage configuration, including the S3 credentials, endpoint and bucket settings.
 
-```dotenv
-AWS_ACCESS_KEY_ID=lakehouse_admin
-AWS_SECRET_ACCESS_KEY=change-me-local-secret
-AWS_REGION=us-east-1
-AWS_ENDPOINT_URL=http://localhost:8333
-S3_BUCKET=lakehouse
-S3_ALLOW_HTTP=true
-```
-
-These settings configure the local S3-compatible endpoint used by the Python Delta Lake client.
-
-The example credentials are for local development. Replace the example secret when using a shared or exposed environment. Do not commit `.env` to Git.
-
-### 5.2 Start the storage service
-
-From the directory containing `compose.yaml`:
-
-```bash
-docker compose up -d
-```
-
-Check the container:
-
-```bash
-docker compose ps
-```
-
-If the service does not start, inspect its logs:
-
-```bash
-docker compose logs --tail 50 seaweedfs
-```
-
-The S3 endpoint is configured at:
+The local S3 endpoint is:
 
 ```text
 http://localhost:8333
 ```
 
-The Docker Compose configuration uses a persistent Docker volume named `seaweedfs_data`. This keeps the local storage data available across container restarts.
+The project uses the `lakehouse` bucket.
 
-Keep SeaweedFS running while executing the ingestion, transformation and analytics scripts.
+Keep `.env` private. It is intended for local configuration and must not be committed to Git. The example credentials are for local development only and must not be reused in a publicly exposed or production environment.
+
+### 5.2 Start SeaweedFS
+
+From the repository root:
+
+```bash
+docker compose up -d
+```
+
+The Docker Compose configuration uses the SeaweedFS 4.48 image.
+
+Check the service status:
+
+```bash
+docker compose ps
+```
+
+Inspect the logs if necessary:
+
+```bash
+docker compose logs --tail 50
+```
+
+Wait until the SeaweedFS service is running before executing the Python pipeline.
+
+The storage service uses persistent data storage so that the lakehouse tables remain available across container restarts.
+
+### 5.3 Stop SeaweedFS
+
+To stop the service:
+
+```bash
+docker compose down
+```
+
+Do not use `docker compose down -v` when simply stopping the service. Removing the volumes deletes the persisted local storage data, including the Delta tables.
 
 ## 6. Execute the lakehouse pipeline
 
-Run all Python commands from the repository root with the virtual environment activated.
+The baseline pipeline must be executed in this order:
+
+**Bronze ingestion → Silver transformations → Gold construction → Validation → Analysis → Catalog generation**
+
+Before proceeding, make sure that:
+
+- The virtual environment is activated.
+- SeaweedFS is running.
+- The `.env` file exists at the repository root.
+- The four source CSV files are present in `datasets/`.
 
 ### 6.1 Bronze ingestion
 
-We ingest the four preserved CSV snapshots with their corresponding batch identifiers.
+The Bronze writer is implemented in:
 
-```powershell
-python -c "from pathlib import Path; from lakehouse.ingestion.bronze_writer import write_bronze_batch; batches = [('ptev-4hud_version_999.csv', 'batch_999'), ('ptev-4hud_version_1000.csv', 'batch_1000'), ('ptev-4hud_version_1001.csv', 'batch_1001'), ('ptev-4hud_version_1002.csv', 'batch_1002')]; [print(write_bronze_batch(Path('datasets') / filename, batch_id)) for filename, batch_id in batches]"
-```
+`src/lakehouse/ingestion/bronze_writer.py`
 
-The ingestion writer refuses to ingest an existing batch identifier again. Do not rerun this command against an already populated storage environment.
+It uses the CSV reader to load the source data, adds the technical ingestion metadata and writes the resulting table to Delta Lake.
 
-Bronze table:
+The Bronze Delta table is stored at:
 
 ```text
 s3://lakehouse/bronze/license_applications
 ```
 
-The four real snapshots contain 263,535 source records in total. The separate schema-evolution demonstration adds two synthetic records; these are not part of the real source dataset.
+The table is partitioned by `_batch_id`. The writer rejects a batch ID that already exists, appends new batches and supports schema merging when the table already exists.
+
+Run the following code to ingest the four baseline snapshots.
+
+**Windows — PowerShell**
+
+```powershell
+@'
+from pathlib import Path
+from lakehouse.ingestion.bronze_writer import write_bronze_batch
+
+batches = [
+    ("datasets/ptev-4hud_version_999.csv", "batch_999"),
+    ("datasets/ptev-4hud_version_1000.csv", "batch_1000"),
+    ("datasets/ptev-4hud_version_1001.csv", "batch_1001"),
+    ("datasets/ptev-4hud_version_1002.csv", "batch_1002"),
+]
+
+for source_path, batch_id in batches:
+    result = write_bronze_batch(Path(source_path), batch_id)
+    print(result)
+'@ | python -
+```
+
+**Linux / macOS**
+
+```bash
+python - <<'PY'
+from pathlib import Path
+from lakehouse.ingestion.bronze_writer import write_bronze_batch
+
+batches = [
+    ("datasets/ptev-4hud_version_999.csv", "batch_999"),
+    ("datasets/ptev-4hud_version_1000.csv", "batch_1000"),
+    ("datasets/ptev-4hud_version_1001.csv", "batch_1001"),
+    ("datasets/ptev-4hud_version_1002.csv", "batch_1002"),
+]
+
+for source_path, batch_id in batches:
+    result = write_bronze_batch(Path(source_path), batch_id)
+    print(result)
+PY
+```
+
+The Bronze layer preserves the source records and adds the technical metadata columns:
+
+- `_source_file`: identifies the original source file.
+- `_ingested_at`: records the ingestion timestamp.
+- `_batch_id`: identifies the ingested batch and is used for partitioning.
+
+The four baseline source snapshots contain **263,535 records** in total.
+
+**Important:** this is the initial ingestion procedure. The writer refuses batch IDs that already exist in Bronze. Do not rerun it against an already populated table containing these batches. Use a fresh storage environment for a clean baseline reproduction.
 
 ### 6.2 Silver transformations
 
@@ -289,17 +397,23 @@ After Bronze ingestion, execute:
 python scripts/run_silver.py
 ```
 
-The Silver pipeline applies the quality rules, creates the curated records and updates its governance tables.
+The Silver pipeline:
 
-Main outputs:
+- Processes batches that have not already been registered as processed.
+- Applies the project's data-quality rules.
+- Handles duplicate and repeated records.
+- Performs incremental reconciliation using Delta operations.
+- Updates quality and lineage metadata.
+
+The main Silver table is stored at:
 
 ```text
-silver/license_applications
-silver/dim_business_category
-governance/quality_log
-governance/silver_lineage
-silver/_metadata/processed_batches
+s3://lakehouse/silver/license_applications
 ```
+
+The project also maintains reference and governance tables, including business-category reference data, data-quality logs, Silver lineage information and processed-batch metadata.
+
+Records that fail rejection rules are designed to be routed to quarantine. Quality flags do not necessarily result in rejection: flagged records can remain in Silver when they do not violate a rejection rule.
 
 ### 6.3 Build Gold
 
@@ -309,28 +423,33 @@ Execute:
 python scripts/build_gold.py
 ```
 
-The script builds four Gold aggregate tables:
+The Gold layer contains four analytical aggregate tables:
 
-```text
-gold/applications_monthly
-gold/applications_by_category
-gold/applications_by_borough
-gold/processing_time
-```
+| Table | Purpose |
+|---|---|
+| Monthly applications | Application trends over time |
+| Applications by category | Distribution across business categories |
+| Applications by borough | Geographic distribution |
+| Processing time | Application processing-time analysis |
 
-The Gold tables are partitioned by submission year.
+The aggregates are built from Silver.
 
 ### 6.4 Validate Gold
 
-Run:
+Execute:
 
 ```bash
 python scripts/validate_gold.py
 ```
 
-The validation checks annual reconciliation with Silver, aggregate-key uniqueness and processing-time consistency.
+The validation checks:
 
-The expected successful final message is:
+- Reconciliation between Silver and Gold.
+- Aggregate-key uniqueness.
+- Processing-time consistency.
+- Validity of the generated aggregate tables.
+
+A successful validation ends with:
 
 ```text
 GOLD VALIDATION PASSED
@@ -344,41 +463,33 @@ Execute:
 python scripts/run_analysis.py
 ```
 
-The six business-analysis scenarios export their results to:
+The script runs the project's six SQL-based business-analysis scenarios.
 
-```text
-outputs/analysis/
-```
-
-Generate the corresponding visualizations:
+Generate the corresponding charts:
 
 ```bash
 python scripts/plot_analysis.py
 ```
 
-The charts are saved in:
+The generated visualizations are saved under:
 
 ```text
 outputs/visualizations/
 ```
 
-### 6.6 Generate the table catalogue
+### 6.6 Generate the table catalog
 
-Finally, execute:
+Execute:
 
 ```bash
 python scripts/generate_catalog.py
 ```
 
-The catalogue is written to:
+The script generates the lakehouse table catalog from the available table metadata, including table schemas, versions and row counts.
 
-```text
-s3://lakehouse/governance/table_catalog
-```
+## 7. Tests and lakehouse demonstrations
 
-It describes the configured existing Delta tables, including their versions, row counts and column metadata.
-
-## 7. Tests and verification
+### 7.1 Automated tests
 
 Run the automated test suite from the repository root:
 
@@ -386,51 +497,181 @@ Run the automated test suite from the repository root:
 python -m pytest
 ```
 
-Additional inspection scripts are available:
+### 7.2 Lakehouse feature demonstrations
+
+The project includes demonstrations of the six required Delta Lake capabilities.
+
+| Capability | Demonstration |
+|---|---|
+| Schema evolution | `scripts/demo_schema_evolution.py` |
+| Correction using MERGE and audit | `scripts/demo_correction_merge.py` |
+| RGPD deletion | `scripts/demo_rgpd_deletion.py` |
+| Constraint enforcement and atomicity | `scripts/demo_check_atomicity.py` |
+| Transaction history | Delta transaction-history inspection |
+| File optimization | `scripts/demo_optimization.py` |
+
+The demonstrations cover schema changes, incremental corrections, time travel, deletion, transaction history, constraint enforcement, compaction and Z-order optimization.
+
+Run a demonstration from the repository root, for example:
 
 ```bash
-python scripts/audit_silver_keys.py
-python scripts/profile_silver_quality.py
-python scripts/check_schema_compatibility.py
+python scripts/demo_schema_evolution.py
 ```
 
-These scripts support key-integrity checks, quality profiling and schema-compatibility investigation.
+The other demonstrations can be launched using their corresponding script names.
 
-The demonstration scripts are separate from the normal production pipeline. They include:
+**Important precautions:**
 
-- `scripts/demo_schema_evolution.py`
-- `scripts/demo_correction_merge.py`
-- `scripts/demo_check_atomicity.py`
-- `scripts/demo_rgpd_deletion.py`
-- `scripts/demo_optimization.py`
+- The schema-evolution demonstration adds a synthetic column named `demo_optional_score` and two synthetic records to the main Bronze table. It therefore changes the Bronze schema and row count. Run it only after completing and verifying the baseline pipeline.
+- The correction demonstration uses an isolated synthetic dataset. Its correction is not a correction to an actual NYC application.
+- The RGPD demonstration uses an isolated synthetic dataset to illustrate logical deletion, historical versions, physical removal and deletion tracking. It is not proof of full legal GDPR compliance.
+- The atomicity demonstration tests an invalid write against a constraint and checks that the transaction is rejected without committing the valid part of the same batch.
+- The transaction-history demonstration inspects the Delta transaction log, including versions, operations and metrics. It is performed through Delta table history inspection rather than a separate standalone demonstration script.
+- The optimization demonstration measures changes in file counts after compaction and Z-ordering. A reduction in file count must not be presented as a measured improvement in query execution time unless that time was actually measured.
 
-Some demonstrations create synthetic Delta records or tables. In particular, the schema-evolution demonstration appends synthetic records to the Bronze table. Run demonstrations only in a fresh or deliberately prepared test environment, following the corresponding documentation in `docs/demonstrations/`.
+The schema-evolution demonstration is synthetic; it must not be interpreted as a real change in the NYC source dataset.
 
-## 8. Troubleshooting
+## 8. Expected results and verification
+
+The following results distinguish the reproducible four-batch baseline from the additional incremental-ingestion demonstration.
+
+### 8.1 Four-batch baseline
+
+| Metric | Verified result |
+|---|---:|
+| Real source batches | 4 |
+| Bronze source records | 263,535 |
+| Silver records after processing | 68,885 |
+| Rejected real-source records | 0 |
+
+The Silver row count is lower than the Bronze row count because Silver applies deduplication and record-reconciliation logic.
+
+Quality rules can flag records without rejecting them. Therefore, a flagged record is not necessarily excluded from Silver.
+
+### 8.2 Additional incremental batch: 1003
+
+A later source snapshot, `batch_1003`, was also used to demonstrate incremental processing.
+
+Its local filename is:
+
+```text
+datasets/ptev-4hud_version_1003.csv
+```
+
+This file contains 65,869 source records. It is not committed to the repository and is not required to reproduce the four-batch baseline.
+
+If the same snapshot is available, it can be ingested separately.
+
+**Windows — PowerShell**
+
+```powershell
+python -c "from pathlib import Path; from lakehouse.ingestion.bronze_writer import write_bronze_batch; print(write_bronze_batch(Path('datasets/ptev-4hud_version_1003.csv'), 'batch_1003'))"
+```
+
+**Linux / macOS**
+
+```bash
+python -c "from pathlib import Path; from lakehouse.ingestion.bronze_writer import write_bronze_batch; print(write_bronze_batch(Path('datasets/ptev-4hud_version_1003.csv'), 'batch_1003'))"
+```
+
+Then rerun the downstream pipeline:
+
+```bash
+python scripts/run_silver.py
+python scripts/build_gold.py
+python scripts/validate_gold.py
+```
+
+In the verified execution of this additional batch:
+
+| MERGE metric | Result |
+|---|---:|
+| Source records | 65,869 |
+| Accepted records | 65,869 |
+| Quarantined records | 0 |
+| Inserted records | 1,042 |
+| Updated records | 64,827 |
+| Deleted records | 0 |
+
+The Silver table then contained **69,927 records**.
+
+These results describe the additional batch 1003 execution, not the original four-batch baseline.
+
+### 8.3 Gold verification
+
+The Gold validation script is the main verification step:
+
+```bash
+python scripts/validate_gold.py
+```
+
+The verified execution after processing batch 1003 produced:
+
+| Gold table | Rows |
+|---|---:|
+| Monthly applications | 449 |
+| Applications by category | 851 |
+| Applications by borough | 375 |
+| Processing time | 1,063 |
+
+These counts describe that particular execution state. They may differ if the processed batch set or table history changes.
+
+## 9. Troubleshooting
 
 | Problem | What to check |
 |---|---|
-| Docker service does not start | Check Docker Desktop / Docker Engine and run `docker compose logs seaweedfs`. |
-| Python cannot connect to storage | Check that SeaweedFS is running and that `AWS_ENDPOINT_URL` is `http://localhost:8333`. |
-| Missing environment variables | Confirm that `.env` exists at the project root and contains the required values. |
-| CSV file not found | Check the four filenames and ensure they are directly inside `datasets/`. |
-| Batch already exists | Do not ingest the same batch identifier again into an existing Bronze table. |
-| Delta table not found | Check that the previous pipeline stage completed successfully. |
-| Historical snapshot hash differs | Compare the file against the expected hash in `datasets/SOURCES.md`; do not silently replace it with the current export. |
+| Docker service does not start | Confirm that Docker Desktop or Docker Engine is running. Inspect `docker compose logs`. |
+| Python cannot connect to storage | Confirm that SeaweedFS is running and that the configured endpoint is `http://localhost:8333`. |
+| Environment variables are missing | Confirm that `.env` exists at the repository root and was copied from `.env.example`. |
+| CSV file not found | Verify the four filenames and ensure the files are directly inside `datasets/`. |
+| Source verification fails | Compare the local files with `datasets/SOURCES.md`. Check the historical revision and SHA-256 hashes. |
+| A batch already exists | The batch was previously ingested. Do not repeat the same Bronze ingestion against the existing table. |
+| Python import error | Activate `.venv` and verify that the project dependencies were installed. |
+| Delta table not found | Check whether the preceding pipeline stage completed successfully and whether SeaweedFS is running. |
+| Gold validation fails | Confirm that Silver completed successfully, rebuild Gold and rerun validation. |
+| Historical versions cannot be read | Check whether a demonstration or maintenance operation ran `VACUUM`. Removed files cannot be recovered through time travel. |
 
-## 9. Reproduction notes
+Useful Docker commands:
 
-The initial results documented in this project correspond to four preserved historical source snapshots and the local software versions listed in this guide.
+```bash
+docker compose ps
+docker compose logs
+docker compose down
+```
 
-The Bronze schema-evolution and other technical demonstrations use synthetic data and should be distinguished from the real business-analysis dataset.
+Do not delete Docker volumes or Delta table data as a routine troubleshooting measure. Doing so removes the existing local lakehouse and requires rebuilding it from the source files.
 
-The local object-storage configuration uses HTTP for development. It is not intended as a production security configuration.
+## 10. Reproduction notes and limitations
 
-For further details:
+- The four weekly snapshots are point-in-time exports, not a complete event log. A record missing from a later snapshot cannot automatically be interpreted as a deletion.
+- Historical source files are not committed to Git. They must be obtained separately and verified before ingestion.
+- The current dataset export endpoint does not reproduce the historical snapshots used in the baseline.
+- Quality rules can flag coordinate or date anomalies without rejecting the corresponding records.
+- The verified four-batch baseline produced zero rejected real-source records. The quarantine mechanism is implemented, but it was not populated by those baseline batches.
+- The correction, deletion, constraint and optimization demonstrations use synthetic data. Their outputs must not be presented as modifications to the original NYC source records.
+- The schema-evolution demonstration also uses synthetic data, but it changes the main Bronze table by adding a demonstration column and two synthetic records.
+- The local S3 endpoint uses HTTP and development credentials. This configuration is intended for local coursework, not public or production deployment.
+- `VACUUM` physically removes files required by older Delta versions. Once removed, those versions may no longer be available for time travel.
+- The project assumes a single writer for a given Delta table. Concurrent writes require additional coordination and are outside the scope of this local setup.
 
-- Source inventory: `datasets/SOURCES.md`
-- Bronze schema: `docs/data/bronze_schema.md`
-- Silver quality rules: `docs/decisions/silver_quality_rules.md`
-- Analytical scenarios: `docs/analysis/scenarios.md`
-- Governance: `docs/governance.md`
-- Demonstrations: `docs/demonstrations/`
+## 11. Project references
+
+- **GitHub repository:** https://github.com/eya-sghaier/nyc-license-lakehouse
+- **Dataset:** [NYC DCWP License Applications](https://data.cityofnewyork.us/Business/License-Applications/ptev-4hud)
+- **Source inventory and checksums:** `datasets/SOURCES.md`
+- **Project overview:** `README.md`
+- **Project requirements:** `PROJECT_REQUIREMENTS.md`
+- **Technical decisions:** `TECHNICAL_DECISIONS.md`
+- **Demonstration documentation:** `docs/demonstrations/`
+- **Governance documentation:** `docs/governance.md`
+- **Contribution matrix:** `docs/CONTRIBUTIONS.md`
+- **Delta Lake:** https://delta.io/
+- **delta-rs:** https://github.com/delta-io/delta-rs
+- **DuckDB:** https://duckdb.org/
+- **Apache Arrow:** https://arrow.apache.org/
+- **SeaweedFS:** https://github.com/seaweedfs/seaweedfs
+- **GDPR, Article 17:** https://eur-lex.europa.eu/eli/reg/2016/679/oj
+
+---
+
+**End of installation and reproduction guide.**
